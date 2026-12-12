@@ -1,0 +1,363 @@
+{
+  "nodes": 225000,
+  "timeout": 180,
+  "jobs": 4,
+  "binaries": {
+    "base": "c873191888818ca1cda8f9b7120dc68d2b1ada3dd1b3c8f044ad82c5f30fa887",
+    "candidate": "88cbd9b3dda3e776a2d68aceeac61cd063ce06966b5b4c32bf2e0013bb79040a"
+  },
+  "kernel": "7.0.0-48-generic",
+  "cpus": [
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31
+  ],
+  "baseModels": {
+    "faiss.json": "3500097b8ee843ab6cb285523f1e8fe3fb7ba495d7ee55b7d008346383a6bd8c",
+    "rmm.json": "379a3ebc356fdf597688fc473e7ee87b45aaa386facb685d73aee152acc9dfc1"
+  },
+  "candidateModels": {
+    "faiss.json": "7286b1bead599f742e6db372740d13825b129960650ba87eec36cc2f7db5dfeb",
+    "rmm.json": "379a3ebc356fdf597688fc473e7ee87b45aaa386facb685d73aee152acc9dfc1"
+  },
+  "firstPass": {
+    "cuda-samples": {
+      "loaded": 3,
+      "conflicts": [
+        "main",
+        "runTest"
+      ],
+      "hashes": {
+        "base-0.json": "7286b1bead599f742e6db372740d13825b129960650ba87eec36cc2f7db5dfeb",
+        "base-1.json": "379a3ebc356fdf597688fc473e7ee87b45aaa386facb685d73aee152acc9dfc1",
+        "generated.json": "ba254bb45e5bf16100ddd2b21486bb1ce3d2c97f9bcd705ad38254a296c958bd"
+      },
+      "status": {
+        "summarized": 223,
+        "summary-failed": 10
+      }
+    },
+    "faiss": {
+      "loaded": 2,
+      "conflicts": [],
+      "hashes": {
+        "base-0.json": "7286b1bead599f742e6db372740d13825b129960650ba87eec36cc2f7db5dfeb",
+        "base-1.json": "379a3ebc356fdf597688fc473e7ee87b45aaa386facb685d73aee152acc9dfc1",
+        "generated.json": "3e96598994079cbc285db2e7f37c0ce57345b0ca0b45262c731361f4654ec99e"
+      },
+      "status": {
+        "summarized": 189,
+        "summary-failed": 1
+      }
+    },
+    "rmm": {
+      "loaded": 6,
+      "conflicts": [],
+      "hashes": {
+        "base-0.json": "7286b1bead599f742e6db372740d13825b129960650ba87eec36cc2f7db5dfeb",
+        "base-1.json": "379a3ebc356fdf597688fc473e7ee87b45aaa386facb685d73aee152acc9dfc1",
+        "generated.json": "f8c6a64c6ef50e5c0d4e53158d08d7f9ad4bf57e3be6103017d8e6a5869105f2"
+      },
+      "status": {
+        "summarized": 53,
+        "summary-failed": 1
+      }
+    }
+  },
+  "triaged": true,
+  "cuda-samples": {
+    "base": {
+      "full": {
+        "status": {
+          "parsed": 223,
+          "failed": 10
+        },
+        "roots": 1034,
+        "exhausted": 397,
+        "fallback": 131,
+        "skipped": 45,
+        "gaps": 48,
+        "unmodeled": 74969,
+        "alerts": 7,
+        "categories": {
+          "false-positive": 1,
+          "informational": 3,
+          "portability": 3
+        }
+      },
+      "matched": {
+        "status": {
+          "parsed": 223
+        },
+        "roots": 1034,
+        "exhausted": 397,
+        "fallback": 131,
+        "skipped": 45,
+        "gaps": 48,
+        "unmodeled": 74969,
+        "alerts": 7,
+        "categories": {
+          "false-positive": 1,
+          "informational": 3,
+          "portability": 3
+        }
+      }
+    },
+    "candidate": {
+      "full": {
+        "status": {
+          "parsed": 223,
+          "failed": 10
+        },
+        "roots": 1180,
+        "exhausted": 274,
+        "fallback": 126,
+        "skipped": 45,
+        "gaps": 48,
+        "unmodeled": 82045,
+        "alerts": 7,
+        "categories": {
+          "false-positive": 1,
+          "informational": 3,
+          "portability": 3
+        }
+      },
+      "matched": {
+        "status": {
+          "parsed": 223
+        },
+        "roots": 1180,
+        "exhausted": 274,
+        "fallback": 126,
+        "skipped": 45,
+        "gaps": 48,
+        "unmodeled": 82045,
+        "alerts": 7,
+        "categories": {
+          "false-positive": 1,
+          "informational": 3,
+          "portability": 3
+        }
+      }
+    }
+  },
+  "faiss": {
+    "base": {
+      "full": {
+        "status": {
+          "parsed": 189,
+          "failed": 1
+        },
+        "roots": 731,
+        "exhausted": 234,
+        "fallback": 11,
+        "skipped": 2,
+        "gaps": 565,
+        "unmodeled": 181,
+        "alerts": 39,
+        "categories": {
+          "false-positive": 10,
+          "portability": 29
+        }
+      },
+      "matched": {
+        "status": {
+          "parsed": 189
+        },
+        "roots": 731,
+        "exhausted": 234,
+        "fallback": 11,
+        "skipped": 2,
+        "gaps": 565,
+        "unmodeled": 181,
+        "alerts": 39,
+        "categories": {
+          "false-positive": 10,
+          "portability": 29
+        }
+      }
+    },
+    "candidate": {
+      "full": {
+        "status": {
+          "parsed": 189,
+          "failed": 1
+        },
+        "roots": 745,
+        "exhausted": 191,
+        "fallback": 11,
+        "skipped": 2,
+        "gaps": 566,
+        "unmodeled": 544,
+        "alerts": 35,
+        "categories": {
+          "false-positive": 1,
+          "portability": 34
+        }
+      },
+      "matched": {
+        "status": {
+          "parsed": 189
+        },
+        "roots": 745,
+        "exhausted": 191,
+        "fallback": 11,
+        "skipped": 2,
+        "gaps": 566,
+        "unmodeled": 544,
+        "alerts": 35,
+        "categories": {
+          "false-positive": 1,
+          "portability": 34
+        }
+      }
+    }
+  },
+  "rmm": {
+    "base": {
+      "full": {
+        "status": {
+          "parsed": 54
+        },
+        "roots": 237,
+        "exhausted": 61,
+        "fallback": 2,
+        "skipped": 4,
+        "gaps": 118,
+        "unmodeled": 33,
+        "alerts": 0,
+        "categories": {}
+      },
+      "matched": {
+        "status": {
+          "parsed": 54
+        },
+        "roots": 237,
+        "exhausted": 61,
+        "fallback": 2,
+        "skipped": 4,
+        "gaps": 118,
+        "unmodeled": 33,
+        "alerts": 0,
+        "categories": {}
+      }
+    },
+    "candidate": {
+      "full": {
+        "status": {
+          "parsed": 54
+        },
+        "roots": 248,
+        "exhausted": 61,
+        "fallback": 2,
+        "skipped": 4,
+        "gaps": 118,
+        "unmodeled": 33,
+        "alerts": 0,
+        "categories": {}
+      },
+      "matched": {
+        "status": {
+          "parsed": 54
+        },
+        "roots": 248,
+        "exhausted": 61,
+        "fallback": 2,
+        "skipped": 4,
+        "gaps": 118,
+        "unmodeled": 33,
+        "alerts": 0,
+        "categories": {}
+      }
+    }
+  },
+  "all": {
+    "base": {
+      "full": {
+        "status": {
+          "parsed": 466,
+          "failed": 11
+        },
+        "roots": 2002,
+        "exhausted": 692,
+        "fallback": 144,
+        "skipped": 51,
+        "gaps": 731,
+        "unmodeled": 75183,
+        "alerts": 46,
+        "categories": {
+          "false-positive": 11,
+          "informational": 3,
+          "portability": 32
+        }
+      },
+      "matched": {
+        "status": {
+          "parsed": 466
+        },
+        "roots": 2002,
+        "exhausted": 692,
+        "fallback": 144,
+        "skipped": 51,
+        "gaps": 731,
+        "unmodeled": 75183,
+        "alerts": 46,
+        "categories": {
+          "false-positive": 11,
+          "informational": 3,
+          "portability": 32
+        }
+      }
+    },
+    "candidate": {
+      "full": {
+        "status": {
+          "parsed": 466,
+          "failed": 11
+        },
+        "roots": 2173,
+        "exhausted": 526,
+        "fallback": 139,
+        "skipped": 51,
+        "gaps": 732,
+        "unmodeled": 82622,
+        "alerts": 42,
+        "categories": {
+          "false-positive": 2,
+          "informational": 3,
+          "portability": 37
+        }
+      },
+      "matched": {
+        "status": {
+          "parsed": 466
+        },
+        "roots": 2173,
+        "exhausted": 526,
+        "fallback": 139,
+        "skipped": 51,
+        "gaps": 732,
+        "unmodeled": 82622,
+        "alerts": 42,
+        "categories": {
+          "false-positive": 2,
+          "informational": 3,
+          "portability": 37
+        }
+      }
+    }
+  }
+}

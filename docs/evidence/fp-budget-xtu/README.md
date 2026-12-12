@@ -1,55 +1,84 @@
-# Pointer classification, analysis budgets and cross-file events
+# Fewer false positives, with two lost cuDF detections
 
-How often does the checker report impossible paths, leave entry points
-unfinished or find a previously unseen bug? The [protocol](PROTOCOL.md)
-fixes the labels, budgets and counting rules. [Reproduction](RUN.md)
-covers preparation, paired runs and triage. Use `OUT=$PWD/docs/evidence/fp-budget-xtu/out`
-for a local run.
+On the same 477 compile commands, false positives fell from **11 to 2**
+and unfinished entry points from **34.57% to 24.21%**. The checker
+found **2 of 6** new bugs. Both fixes cleared the labelled sites.
+The new sample differs from the original six, so the equal scores
+cannot establish a change in recall. Two previously detected cuDF
+bugs disappeared from the development results.
 
-| Static check | Reference | Candidate at `c3563b7` |
-| --- | --- | --- |
-| False positives across 477 commands | Pending | Pending |
-| Exhausted / analyzed entry points | Pending | Pending |
-| New fixed bugs found / 6 | No reference run | Pending |
-| Development hits by set | 3/13, 6/10, 2/6 in 0.6.0 | Pending |
+[Protocol](PROTOCOL.md) · [Reproduction](RUN.md) · [Records and failures](results/README.md)
 
-The original six held-out cases now belong to development. The
-[new six](heldout/README.md) cover CL1 and CL2 only. Compare the two
-builds on the same project commands. A difference between the two
-six-case scores cannot measure an improvement on the same bugs.
+## Project scan
 
-## Method and environment
+| Project | Parsed pairs | False positives, base → candidate | Exhausted / analyzed, base | Exhausted / analyzed, candidate |
+| --- | ---: | ---: | ---: | ---: |
+| cuda-samples | 223/233 | 1 → 1 | 397/1,034 (38.39%) | 274/1,180 (23.22%) |
+| faiss | 189/190 | 10 → 1 | 234/731 (32.01%) | 191/745 (25.64%) |
+| RMM | 54/54 | 0 → 0 | 61/237 (25.74%) | 61/248 (24.60%) |
+| **Total** | **466/477** | **11 → 2** | **692/2,002 (34.57%)** | **526/2,173 (24.21%)** |
 
-Both builds use Clang 23.1.3, CUDA 13.2 headers, GCC 13 host headers
-and CMake Release on Linux 7.0.0-48-generic. The CPU allocation for
-the scan is pending. There is no GPU execution or timing score.
-Alternate `c0e18ff` and the candidate by command index. Keep failures
-and timeouts separate from parsed units. Count all roots, including
-fallback entries. CSA can leave work for reasons other than the node cap.
+Both sides failed on the same 11 commands, with no timeouts, so the
+[full and matched totals](results/summary.json) coincide. The RMM
+percentage fell only because the denominator grew. Fallback roots
+fell from 144 to 139. CSA counts work left at block or loop limits too.
+Coverage gap records rose from 731 to 732 and unmodeled call visits
+from 75,183 to 82,622.
 
-The candidate relates pointer queries to allocations, preserves RAFT
-primary stream identity and [limits inlining](node-profile.md). It
-generates [event summaries](event-summaries.md) before each project's
-analysis. Only the instant-ngp development pair uses [relaxed host
-parsing](relaxed-device.md). These changes are evaluated together.
+[Review of all 88 alerts](results/triage.csv) found 46 reports on the
+base and 42 on the candidate. Eight impossible faiss copy directions
+and one opaque call warning disappeared. Two false positives remained,
+a wait unrelated to the later copy and a write to the other half of a
+double buffer. Pageable transfer findings rose from 32 to 37. Both
+builds produced three informational notes and no confirmed hazards or
+unresolved reports.
 
-On CPUs 8–15 (performance core threads) and 24–31 (efficiency cores),
-the final checker retained all 10 [seed](seed-metrics.json) and 25
-[replayed](replay-metrics.json) positives. All 20 and 49 labels matched
-the archived statuses across 20 and 48 translation units respectively.
-Both runs had complete coverage and no integration failures.
+## Fixed bugs
 
-## Coverage limits
+| Set | Parsed parents, candidate | Hits, archive → candidate | Hits silent on fix, archive → candidate |
+| --- | ---: | ---: | ---: |
+| First development set | 10/13 | 3 → 2 | 3 → 1 |
+| Second development set | 9/10 | 6 → 7 | 3 → 2 |
+| Former holdout | 5/6 | 2 → 3 | 2 → 2 |
+| New holdout, one run | 6/6 | No archive → 2 | No archive → 2 |
 
-* The summary generator skips virtual dispatch, visible handle replacement
-  and boolean copy or wait wrappers. Inferring an old handle or assuming
-  zero means success can reverse which read looks safe. Skipping an
-  effect can hide a real cross-file copy. Indexed event paths and
-  unobserved mutations are still outside the model.
-* Symbolic registration ranges allow a possible host path without proving
-  the entire copy pinned. The primary stream model covers
-  `rmm::cuda_stream_view`, leaving newer RAFT `cuda::stream_ref` uncovered.
-* The three resolved input locks were validated separately. The initial
-  scan manifest records live source hashes and only checks for changes
-  on resume. Include `--header-root "$HEADER_ROOT"` for the standalone
-  syntax command in the new set. The evaluation driver already supplies it.
+The [new cases](results/heldout.json) yielded two CL2 warnings.
+`jhq-topk-offset` copies from a stack argument and `logestix-conversion`
+from a vector destroyed on leaving a switch arm. The other four missed.
+All six fixes parsed. This small sample covers only CL1 and CL2.
+
+The [development records](results/dev.json) give 11/29 → 12/29 line
+matches, or 11/24 → 11/24 in scope. The extra out-of-scope match in
+`llama-copy-stream` is an event warning whose path visits the copy.
+The two new in-scope matches are `raft-mst-edge-count` and, with
+[relaxed parsing](relaxed-device.md), `ngp-exposure-gradient-read`.
+Both persist after the fixes. The latter went from two strict parse
+failures to a CL2 path visiting the copy, missing the intended CL1 read.
+The RAFT device-reference fix also lost silence. The cuVS threshold and
+cuGraph BFS fixes still trigger site matches. Both GROMACS cases missed.
+
+## Method and limits
+
+We alternated `c0e18ff` and `c3563b7` within the scan using Clang 23.1.3,
+CUDA 13.2 headers, GCC 13 and CMake Release on Linux 7.0.0-48-generic.
+The runs used CPUs 8–15 (performance core threads) and 24–31 (efficiency
+cores). Fixed-bug analysis overlapped part of the scan. No GPU or timing
+score was involved. The candidate combines pointer classification,
+RAFT stream identity, [less inlining](node-profile.md) and
+[project summaries](event-summaries.md). This comparison cannot isolate
+each change. Both [seed](seed-metrics.json) and [replay](replay-metrics.json)
+retained every positive (10 and 25). All 69 label statuses matched the archive.
+
+* We narrowed cross-file summaries to avoid stale handles, virtual dispatch
+  and reversed boolean success conditions. The generator skips visible
+  pointer replacement, including the cuDF batch helper's array reassignments.
+  Both `cudf-device-view-staging` and `cudf-regex-program` lost the copy
+  summary and the CL2 warning. Indexed events and opaque writes remain risks.
+* A possible symbolic registration keeps a host path open without proving
+  the entire copy pinned. The RAFT model covers `rmm::cuda_stream_view`
+  and leaves `cuda::stream_ref` outside its scope. Less inlining can lose
+  constraints and change the entry points analyzed.
+* The three input locks were validated separately. The initial manifest
+  records live source hashes and checks for changes on resume. Include
+  `--header-root "$HEADER_ROOT"` for standalone syntax checks of the new
+  cases. The evaluation driver already supplies it.

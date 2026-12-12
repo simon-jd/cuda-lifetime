@@ -1,0 +1,262 @@
+[
+  {
+    "dataset": "heldout",
+    "id": "ldpc-shifts",
+    "inRuleScope": true,
+    "previous": null,
+    "current": {
+      "result": "missed",
+      "fixSilent": null,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [],
+        "functionsAnalyzed": 32,
+        "functionsOverBudget": 15,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          2613,
+          2614,
+          2627,
+          2628
+        ],
+        "matches": []
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [],
+        "functionsAnalyzed": 32,
+        "functionsOverBudget": 15,
+        "returncode": 0,
+        "errorCount": 0
+      }
+    },
+    "labelFile": "lib/phy/cuda/src/ldpc_encoder_flexible.cu",
+    "labelRule": "CL2"
+  },
+  {
+    "dataset": "heldout",
+    "id": "jhq-topk-offset",
+    "inRuleScope": true,
+    "previous": null,
+    "current": {
+      "result": "found",
+      "fixSilent": true,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [],
+        "functionsAnalyzed": 12,
+        "functionsOverBudget": 5,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          411,
+          441
+        ],
+        "matches": [
+          {
+            "rule": "CL2",
+            "level": "warning",
+            "message": "Stack buffer lifetime ends while asynchronous work may still access it",
+            "primary": [
+              "search.cu",
+              440
+            ],
+            "first": [
+              "search.cu",
+              411
+            ],
+            "matchedLines": [
+              411
+            ]
+          }
+        ]
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [],
+        "functionsAnalyzed": 12,
+        "functionsOverBudget": 5,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          441
+        ],
+        "matches": []
+      }
+    },
+    "labelFile": "hblock_v14/search.cu",
+    "labelRule": "CL2"
+  },
+  {
+    "dataset": "heldout",
+    "id": "logestix-conversion",
+    "inRuleScope": true,
+    "previous": null,
+    "current": {
+      "result": "found",
+      "fixSilent": true,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [],
+        "functionsAnalyzed": 8,
+        "functionsOverBudget": 6,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          414,
+          417,
+          418
+        ],
+        "matches": [
+          {
+            "rule": "CL2",
+            "level": "warning",
+            "message": "Host container is destroyed, releasing its buffer, while asynchronous work may still use it",
+            "primary": [
+              "fast_load_internal.h",
+              417
+            ],
+            "first": [
+              "fast_load_internal.h",
+              414
+            ],
+            "matchedLines": [
+              414,
+              417
+            ]
+          }
+        ]
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [],
+        "functionsAnalyzed": 9,
+        "functionsOverBudget": 7,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          484,
+          485,
+          487,
+          488
+        ],
+        "matches": []
+      }
+    },
+    "labelFile": "libs/lsxcommon/src/fast_load_internal.h",
+    "labelRule": "CL2"
+  },
+  {
+    "dataset": "heldout",
+    "id": "dgpp-prefill-views",
+    "inRuleScope": true,
+    "previous": null,
+    "current": {
+      "result": "missed",
+      "fixSilent": null,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [],
+        "functionsAnalyzed": 9,
+        "functionsOverBudget": 3,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          329,
+          332,
+          334
+        ],
+        "matches": []
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [],
+        "functionsAnalyzed": 9,
+        "functionsOverBudget": 4,
+        "returncode": 0,
+        "errorCount": 0
+      }
+    },
+    "labelFile": "src/models/glm_moe_layer.cpp",
+    "labelRule": "CL1"
+  },
+  {
+    "dataset": "heldout",
+    "id": "ple-history-read",
+    "inRuleScope": true,
+    "previous": null,
+    "current": {
+      "result": "missed",
+      "fixSilent": null,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [],
+        "functionsAnalyzed": 2,
+        "functionsOverBudget": 1,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          423,
+          454
+        ],
+        "matches": []
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [],
+        "functionsAnalyzed": 2,
+        "functionsOverBudget": 1,
+        "returncode": 0,
+        "errorCount": 0
+      }
+    },
+    "labelFile": "src/vllm/model_executor/models/qwen4_exp_ple_block.cpp",
+    "labelRule": "CL1"
+  },
+  {
+    "dataset": "heldout",
+    "id": "resident-weight-upcast",
+    "inRuleScope": true,
+    "previous": null,
+    "current": {
+      "result": "missed",
+      "fixSilent": null,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [],
+        "functionsAnalyzed": 140,
+        "functionsOverBudget": 31,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          1373,
+          1377
+        ],
+        "matches": []
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [],
+        "functionsAnalyzed": 136,
+        "functionsOverBudget": 31,
+        "returncode": 0,
+        "errorCount": 0
+      }
+    },
+    "labelFile": "src/vllm/model_executor/models/qwen3_5.cpp",
+    "labelRule": "CL2"
+  }
+]

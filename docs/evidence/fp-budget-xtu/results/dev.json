@@ -1,0 +1,2435 @@
+[
+  {
+    "dataset": "real-bugs",
+    "id": "cudf-json-scoped-host-value",
+    "inRuleScope": true,
+    "previous": {
+      "result": "found",
+      "fixSilent": true,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "summarized",
+          "summarized",
+          "summarized",
+          "summarized"
+        ]
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "summarized",
+          "summarized",
+          "summarized",
+          "summarized"
+        ]
+      }
+    },
+    "current": {
+      "result": "found",
+      "fixSilent": true,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "summarized",
+          "summarized",
+          "summarized",
+          "summarized"
+        ],
+        "functionsAnalyzed": 14,
+        "functionsOverBudget": 1,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          224,
+          225,
+          226
+        ],
+        "matches": [
+          {
+            "rule": "CL2",
+            "level": "warning",
+            "message": "Stack buffer lifetime ends while asynchronous work may still access it",
+            "primary": [
+              "column_tree_construction.cu",
+              231
+            ],
+            "first": [
+              "column_tree_construction.cu",
+              225
+            ],
+            "matchedLines": [
+              225
+            ]
+          }
+        ]
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "summarized",
+          "summarized",
+          "summarized",
+          "summarized"
+        ],
+        "functionsAnalyzed": 13,
+        "functionsOverBudget": 1,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          224,
+          225,
+          226,
+          227,
+          228,
+          229,
+          230
+        ],
+        "matches": []
+      }
+    },
+    "labelFile": "cpp/src/io/json/column_tree_construction.cu",
+    "labelRule": "CL2"
+  },
+  {
+    "dataset": "real-bugs",
+    "id": "cudf-device-view-staging",
+    "inRuleScope": true,
+    "previous": {
+      "result": "found",
+      "fixSilent": true,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "absent at this revision",
+          "summarized",
+          "summarized",
+          "summarized"
+        ]
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "absent at this revision",
+          "summarized",
+          "summarized",
+          "summarized"
+        ]
+      }
+    },
+    "current": {
+      "result": "missed",
+      "fixSilent": null,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "absent at this revision",
+          "summarized",
+          "summarized",
+          "summarized"
+        ],
+        "functionsAnalyzed": 16,
+        "functionsOverBudget": 2,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          87,
+          89,
+          90
+        ],
+        "matches": []
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "absent at this revision",
+          "summarized",
+          "summarized",
+          "summarized"
+        ],
+        "functionsAnalyzed": 16,
+        "functionsOverBudget": 2,
+        "returncode": 0,
+        "errorCount": 0
+      }
+    },
+    "labelFile": "cpp/src/column/column_device_view.cu",
+    "labelRule": "CL2"
+  },
+  {
+    "dataset": "real-bugs",
+    "id": "cudf-string-scalar-source",
+    "inRuleScope": true,
+    "previous": {
+      "result": "missed",
+      "fixSilent": null,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "summarized",
+          "summarized",
+          "summarized",
+          "summarized"
+        ]
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "summarized",
+          "summarized",
+          "summarized",
+          "summarized"
+        ]
+      }
+    },
+    "current": {
+      "result": "missed",
+      "fixSilent": null,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "summarized",
+          "summarized",
+          "summarized",
+          "summarized"
+        ],
+        "functionsAnalyzed": 229,
+        "functionsOverBudget": 107,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          54
+        ],
+        "matches": []
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "summarized",
+          "summarized",
+          "summarized",
+          "summarized"
+        ],
+        "functionsAnalyzed": 229,
+        "functionsOverBudget": 107,
+        "returncode": 0,
+        "errorCount": 0
+      }
+    },
+    "labelFile": "cpp/src/scalar/scalar.cpp",
+    "labelRule": "CL2"
+  },
+  {
+    "dataset": "real-bugs",
+    "id": "cudf-parquet-string-offsets",
+    "inRuleScope": true,
+    "previous": {
+      "result": "missed",
+      "fixSilent": null,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "absent at this revision",
+          "summarized",
+          "summarized",
+          "summarized"
+        ]
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "absent at this revision",
+          "summarized",
+          "summarized",
+          "summarized"
+        ]
+      }
+    },
+    "current": {
+      "result": "missed",
+      "fixSilent": null,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "absent at this revision",
+          "summarized",
+          "summarized",
+          "summarized"
+        ],
+        "functionsAnalyzed": 31,
+        "functionsOverBudget": 5,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          187,
+          193,
+          195
+        ],
+        "matches": []
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "absent at this revision",
+          "summarized",
+          "summarized",
+          "summarized"
+        ],
+        "functionsAnalyzed": 32,
+        "functionsOverBudget": 6,
+        "returncode": 0,
+        "errorCount": 0
+      }
+    },
+    "labelFile": "cpp/src/io/parquet/reader_impl.cpp",
+    "labelRule": "CL2"
+  },
+  {
+    "dataset": "real-bugs",
+    "id": "cudf-regex-program",
+    "inRuleScope": true,
+    "previous": {
+      "result": "found",
+      "fixSilent": true,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "absent at this revision",
+          "summarized",
+          "summarized",
+          "summarized"
+        ]
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "absent at this revision",
+          "summarized",
+          "summarized",
+          "summarized"
+        ]
+      }
+    },
+    "current": {
+      "result": "missed",
+      "fixSilent": null,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "absent at this revision",
+          "summarized",
+          "summarized",
+          "summarized"
+        ],
+        "functionsAnalyzed": 9,
+        "functionsOverBudget": 1,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          59,
+          109,
+          116,
+          117
+        ],
+        "matches": []
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "absent at this revision",
+          "summarized",
+          "summarized",
+          "summarized"
+        ],
+        "functionsAnalyzed": 9,
+        "functionsOverBudget": 1,
+        "returncode": 0,
+        "errorCount": 0
+      }
+    },
+    "labelFile": "cpp/src/strings/regex/regexec.cpp",
+    "labelRule": "CL2"
+  },
+  {
+    "dataset": "real-bugs",
+    "id": "cudf-arrow-stream-chunk",
+    "inRuleScope": true,
+    "previous": {
+      "result": "not-analyzable",
+      "fixSilent": null,
+      "buggy": {
+        "status": "failed",
+        "relaxed": false,
+        "helpers": [
+          "absent at this revision",
+          "summarized",
+          "summarized",
+          "summarized"
+        ]
+      },
+      "fixed": {
+        "status": "failed",
+        "relaxed": false,
+        "helpers": [
+          "absent at this revision",
+          "summarized",
+          "summarized",
+          "summarized"
+        ]
+      }
+    },
+    "current": {
+      "result": "not-analyzable",
+      "fixSilent": null,
+      "buggy": {
+        "status": "failed",
+        "relaxed": false,
+        "helpers": [
+          "absent at this revision",
+          "summarized",
+          "summarized",
+          "summarized"
+        ],
+        "returncode": 1,
+        "errorCount": 1,
+        "firstError": "'nanoarrow/nanoarrow.h' file not found"
+      },
+      "fixed": {
+        "status": "failed",
+        "relaxed": false,
+        "helpers": [
+          "absent at this revision",
+          "summarized",
+          "summarized",
+          "summarized"
+        ],
+        "returncode": 1,
+        "errorCount": 1,
+        "firstError": "'nanoarrow/nanoarrow.h' file not found"
+      }
+    },
+    "labelFile": "cpp/src/interop/from_arrow_stream.cu",
+    "labelRule": "CL2"
+  },
+  {
+    "dataset": "real-bugs",
+    "id": "gpe-staging-slot-reuse",
+    "inRuleScope": true,
+    "previous": {
+      "result": "missed",
+      "fixSilent": null,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": []
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": []
+      }
+    },
+    "current": {
+      "result": "missed",
+      "fixSilent": null,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [],
+        "functionsAnalyzed": 19,
+        "functionsOverBudget": 1,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          342,
+          383
+        ],
+        "matches": []
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [],
+        "functionsAnalyzed": 19,
+        "functionsOverBudget": 2,
+        "returncode": 0,
+        "errorCount": 0
+      }
+    },
+    "labelFile": "src/cuda/device_cuda.cpp",
+    "labelRule": "CL1"
+  },
+  {
+    "dataset": "real-bugs",
+    "id": "rmm-merge-lists-event",
+    "inRuleScope": true,
+    "previous": {
+      "result": "missed",
+      "fixSilent": null,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": []
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": []
+      }
+    },
+    "current": {
+      "result": "missed",
+      "fixSilent": null,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [],
+        "functionsAnalyzed": 3,
+        "functionsOverBudget": 1,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          477
+        ],
+        "matches": []
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [],
+        "functionsAnalyzed": 3,
+        "functionsOverBudget": 1,
+        "returncode": 0,
+        "errorCount": 0
+      }
+    },
+    "labelFile": "cpp/include/rmm/mr/detail/stream_ordered_memory_resource.hpp",
+    "labelRule": "CL4"
+  },
+  {
+    "dataset": "real-bugs",
+    "id": "llama-set-tensor-visibility",
+    "inRuleScope": false,
+    "previous": {
+      "result": "missed",
+      "fixSilent": null,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": []
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": []
+      }
+    },
+    "current": {
+      "result": "missed",
+      "fixSilent": null,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [],
+        "functionsAnalyzed": 314,
+        "functionsOverBudget": 58,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          10188
+        ],
+        "matches": []
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [],
+        "functionsAnalyzed": 314,
+        "functionsOverBudget": 58,
+        "returncode": 0,
+        "errorCount": 0
+      }
+    },
+    "labelFile": "ggml-cuda.cu",
+    "labelRule": null
+  },
+  {
+    "dataset": "real-bugs",
+    "id": "llama-copy-stream",
+    "inRuleScope": false,
+    "previous": {
+      "result": "missed",
+      "fixSilent": null,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": []
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": []
+      }
+    },
+    "current": {
+      "result": "found",
+      "fixSilent": false,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [],
+        "functionsAnalyzed": 76,
+        "functionsOverBudget": 12,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          2387
+        ],
+        "matches": [
+          {
+            "rule": "CL4",
+            "level": "warning",
+            "message": "Event has no recorded capture on this path; waiting establishes no dependency",
+            "primary": [
+              "ggml-cuda.cu",
+              2405
+            ],
+            "first": [
+              "ggml-cuda.cu",
+              2361
+            ],
+            "matchedLines": [
+              2387
+            ]
+          }
+        ]
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [],
+        "functionsAnalyzed": 76,
+        "functionsOverBudget": 11,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          2389
+        ],
+        "matches": [
+          {
+            "rule": "CL4",
+            "level": "warning",
+            "message": "Event has no recorded capture on this path; waiting establishes no dependency",
+            "primary": [
+              "ggml-cuda.cu",
+              2407
+            ],
+            "first": [
+              "ggml-cuda.cu",
+              2361
+            ],
+            "matchedLines": [
+              2389
+            ]
+          }
+        ]
+      }
+    },
+    "labelFile": "ggml/src/ggml-cuda.cu",
+    "labelRule": null
+  },
+  {
+    "dataset": "real-bugs",
+    "id": "samples-system-atomics",
+    "inRuleScope": false,
+    "previous": {
+      "result": "missed",
+      "fixSilent": null,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": []
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": []
+      }
+    },
+    "current": {
+      "result": "missed",
+      "fixSilent": null,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [],
+        "functionsAnalyzed": 5,
+        "functionsOverBudget": 4,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          328,
+          329
+        ],
+        "matches": []
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [],
+        "functionsAnalyzed": 5,
+        "functionsOverBudget": 4,
+        "returncode": 0,
+        "errorCount": 0
+      }
+    },
+    "labelFile": "Samples/0_Introduction/systemWideAtomics/systemWideAtomics.cu",
+    "labelRule": null
+  },
+  {
+    "dataset": "real-bugs",
+    "id": "csc-pingpong-mpi-send",
+    "inRuleScope": false,
+    "previous": {
+      "result": "not-analyzable",
+      "fixSilent": null,
+      "buggy": {
+        "status": "failed",
+        "relaxed": false,
+        "helpers": []
+      },
+      "fixed": {
+        "status": "failed",
+        "relaxed": false,
+        "helpers": []
+      }
+    },
+    "current": {
+      "result": "not-analyzable",
+      "fixSilent": null,
+      "buggy": {
+        "status": "failed",
+        "relaxed": false,
+        "helpers": [],
+        "returncode": 1,
+        "errorCount": 1,
+        "firstError": "'mpi.h' file not found"
+      },
+      "fixed": {
+        "status": "failed",
+        "relaxed": false,
+        "helpers": [],
+        "returncode": 1,
+        "errorCount": 1,
+        "firstError": "'mpi.h' file not found"
+      }
+    },
+    "labelFile": "exercises/sycl/08-ping-pong/CUDA/src/pingpong.cpp",
+    "labelRule": null
+  },
+  {
+    "dataset": "real-bugs",
+    "id": "cail-staged-copy",
+    "inRuleScope": false,
+    "previous": {
+      "result": "not-analyzable",
+      "fixSilent": null,
+      "buggy": {
+        "status": "failed",
+        "relaxed": false,
+        "helpers": []
+      },
+      "fixed": {
+        "status": "failed",
+        "relaxed": false,
+        "helpers": []
+      }
+    },
+    "current": {
+      "result": "not-analyzable",
+      "fixSilent": null,
+      "buggy": {
+        "status": "failed",
+        "relaxed": false,
+        "helpers": [],
+        "returncode": 1,
+        "errorCount": 1,
+        "firstError": "'mpi.h' file not found"
+      },
+      "fixed": {
+        "status": "failed",
+        "relaxed": false,
+        "helpers": [],
+        "returncode": 1,
+        "errorCount": 1,
+        "firstError": "'mpi.h' file not found"
+      }
+    },
+    "labelFile": "src/gpu/cuda/cail_cuda_mem.c",
+    "labelRule": null
+  },
+  {
+    "dataset": "real-bugs-heldout",
+    "id": "nccl-ep-mask-clean",
+    "inRuleScope": true,
+    "previous": {
+      "result": "found",
+      "fixSilent": true,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": []
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": []
+      }
+    },
+    "current": {
+      "result": "found",
+      "fixSilent": true,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [],
+        "functionsAnalyzed": 34,
+        "functionsOverBudget": 4,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          3149,
+          3150,
+          3154,
+          3155
+        ],
+        "matches": [
+          {
+            "rule": "CL2",
+            "level": "warning",
+            "message": "Host container is destroyed, releasing its buffer, while asynchronous work may still use it",
+            "primary": [
+              "nccl_ep.cc",
+              3154
+            ],
+            "first": [
+              "nccl_ep.cc",
+              3150
+            ],
+            "matchedLines": [
+              3150,
+              3154
+            ]
+          }
+        ]
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [],
+        "functionsAnalyzed": 34,
+        "functionsOverBudget": 4,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          3154,
+          3155,
+          3160,
+          3161
+        ],
+        "matches": []
+      }
+    },
+    "labelFile": "contrib/nccl_ep/nccl_ep.cc",
+    "labelRule": "CL2"
+  },
+  {
+    "dataset": "real-bugs-heldout",
+    "id": "cuvs-vamana-serialize-dataset",
+    "inRuleScope": true,
+    "previous": {
+      "result": "missed",
+      "fixSilent": null,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "absent at this revision",
+          "summarized",
+          "summarized"
+        ]
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "absent at this revision",
+          "summarized",
+          "summarized"
+        ]
+      }
+    },
+    "current": {
+      "result": "missed",
+      "fixSilent": null,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "absent at this revision",
+          "summarized",
+          "summarized"
+        ],
+        "functionsAnalyzed": 1,
+        "functionsOverBudget": 1,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          70,
+          75,
+          93,
+          94
+        ],
+        "matches": []
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "absent at this revision",
+          "summarized",
+          "summarized"
+        ],
+        "functionsAnalyzed": 1,
+        "functionsOverBudget": 1,
+        "returncode": 0,
+        "errorCount": 0
+      }
+    },
+    "labelFile": "cpp/src/neighbors/detail/vamana/vamana_serialize.cuh",
+    "labelRule": "CL1"
+  },
+  {
+    "dataset": "real-bugs-heldout",
+    "id": "cuvs-binary-quantizer-threshold",
+    "inRuleScope": true,
+    "previous": {
+      "result": "found",
+      "fixSilent": false,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "absent at this revision",
+          "summarized",
+          "summarized"
+        ]
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "absent at this revision",
+          "summarized",
+          "summarized"
+        ]
+      }
+    },
+    "current": {
+      "result": "found",
+      "fixSilent": false,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "absent at this revision",
+          "summarized",
+          "summarized"
+        ],
+        "functionsAnalyzed": 15,
+        "functionsOverBudget": 1,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          420,
+          432,
+          447
+        ],
+        "matches": [
+          {
+            "rule": "CL2",
+            "level": "warning",
+            "message": "Host container is destroyed, releasing its buffer, while asynchronous work may still use it",
+            "primary": [
+              "mdarray.hpp",
+              187
+            ],
+            "first": [
+              "cudart_utils.hpp",
+              149
+            ],
+            "matchedLines": [
+              432
+            ]
+          },
+          {
+            "rule": "CL1",
+            "level": "warning",
+            "message": "Host reads the destination before asynchronous D2H completion",
+            "primary": [
+              "binary.cuh",
+              447
+            ],
+            "first": [
+              "cudart_utils.hpp",
+              149
+            ],
+            "matchedLines": [
+              432,
+              447
+            ]
+          }
+        ]
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "absent at this revision",
+          "summarized",
+          "summarized"
+        ],
+        "functionsAnalyzed": 15,
+        "functionsOverBudget": 3,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          420,
+          432,
+          453
+        ],
+        "matches": [
+          {
+            "rule": "CL2",
+            "level": "warning",
+            "message": "Host container is destroyed, releasing its buffer, while asynchronous work may still use it",
+            "primary": [
+              "mdarray.hpp",
+              187
+            ],
+            "first": [
+              "cudart_utils.hpp",
+              149
+            ],
+            "matchedLines": [
+              432
+            ]
+          },
+          {
+            "rule": "CL1",
+            "level": "warning",
+            "message": "Host reads the destination before asynchronous D2H completion",
+            "primary": [
+              "binary.cuh",
+              453
+            ],
+            "first": [
+              "cudart_utils.hpp",
+              149
+            ],
+            "matchedLines": [
+              432,
+              453
+            ]
+          }
+        ]
+      }
+    },
+    "labelFile": "cpp/src/preprocessing/quantize/detail/binary.cuh",
+    "labelRule": "CL1"
+  },
+  {
+    "dataset": "real-bugs-heldout",
+    "id": "cuvs-all-neighbors-host-dataset",
+    "inRuleScope": true,
+    "previous": {
+      "result": "missed",
+      "fixSilent": null,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "summarized",
+          "absent at this revision",
+          "summarized"
+        ]
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "summarized",
+          "absent at this revision",
+          "summarized"
+        ]
+      }
+    },
+    "current": {
+      "result": "not-analyzable",
+      "fixSilent": null,
+      "buggy": {
+        "status": "failed",
+        "relaxed": false,
+        "helpers": [
+          "summarized",
+          "absent at this revision",
+          "summarized"
+        ],
+        "returncode": 1,
+        "errorCount": 1,
+        "firstError": "'omp.h' file not found"
+      },
+      "fixed": {
+        "status": "failed",
+        "relaxed": false,
+        "helpers": [
+          "summarized",
+          "absent at this revision",
+          "summarized"
+        ],
+        "returncode": 1,
+        "errorCount": 1,
+        "firstError": "'omp.h' file not found"
+      }
+    },
+    "labelFile": "cpp/tests/neighbors/all_neighbors.cuh",
+    "labelRule": "CL1"
+  },
+  {
+    "dataset": "real-bugs-heldout",
+    "id": "cuml-tsne-min-max-source",
+    "inRuleScope": true,
+    "previous": {
+      "result": "found",
+      "fixSilent": false,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "summarized",
+          "summarized",
+          "summarized"
+        ]
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "summarized",
+          "summarized",
+          "summarized"
+        ]
+      }
+    },
+    "current": {
+      "result": "found",
+      "fixSilent": false,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "summarized",
+          "summarized",
+          "summarized"
+        ],
+        "functionsAnalyzed": 10,
+        "functionsOverBudget": 6,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          134,
+          135,
+          136
+        ],
+        "matches": [
+          {
+            "rule": "CL1",
+            "level": "warning",
+            "message": "Host writes a buffer still used by an asynchronous copy",
+            "primary": [
+              "fft_tsne.cuh",
+              136
+            ],
+            "first": [
+              "device_scalar.hpp",
+              196
+            ],
+            "matchedLines": [
+              135,
+              136
+            ]
+          },
+          {
+            "rule": "CL2",
+            "level": "warning",
+            "message": "Stack buffer lifetime ends while asynchronous work may still access it",
+            "primary": [
+              "fft_tsne.cuh",
+              149
+            ],
+            "first": [
+              "device_scalar.hpp",
+              196
+            ],
+            "matchedLines": [
+              135
+            ]
+          }
+        ]
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "summarized",
+          "summarized",
+          "summarized"
+        ],
+        "functionsAnalyzed": 10,
+        "functionsOverBudget": 6,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          134,
+          135,
+          136,
+          137,
+          138,
+          139,
+          140
+        ],
+        "matches": [
+          {
+            "rule": "CL2",
+            "level": "warning",
+            "message": "Stack buffer lifetime ends while asynchronous work may still access it",
+            "primary": [
+              "fft_tsne.cuh",
+              152
+            ],
+            "first": [
+              "device_scalar.hpp",
+              196
+            ],
+            "matchedLines": [
+              139
+            ]
+          }
+        ]
+      }
+    },
+    "labelFile": "cpp/src/tsne/fft_tsne.cuh",
+    "labelRule": "CL1"
+  },
+  {
+    "dataset": "real-bugs-heldout",
+    "id": "cuml-cd-alpha-temporary",
+    "inRuleScope": true,
+    "previous": {
+      "result": "found",
+      "fixSilent": true,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "summarized",
+          "summarized",
+          "summarized"
+        ]
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "summarized",
+          "summarized",
+          "summarized"
+        ]
+      }
+    },
+    "current": {
+      "result": "found",
+      "fixSilent": true,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "summarized",
+          "summarized",
+          "summarized"
+        ],
+        "functionsAnalyzed": 24,
+        "functionsOverBudget": 4,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          216
+        ],
+        "matches": [
+          {
+            "rule": "CL2",
+            "level": "warning",
+            "message": "Stack buffer lifetime ends while asynchronous work may still access it",
+            "primary": [
+              "cd.cuh",
+              306
+            ],
+            "first": [
+              "device_scalar.hpp",
+              196
+            ],
+            "matchedLines": [
+              216
+            ]
+          }
+        ]
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "summarized",
+          "summarized",
+          "summarized"
+        ],
+        "functionsAnalyzed": 22,
+        "functionsOverBudget": 4,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          216,
+          217,
+          218
+        ],
+        "matches": []
+      }
+    },
+    "labelFile": "cpp/src/solver/cd.cuh",
+    "labelRule": "CL2"
+  },
+  {
+    "dataset": "real-bugs-heldout",
+    "id": "raft-mst-edge-count",
+    "inRuleScope": true,
+    "previous": {
+      "result": "missed",
+      "fixSilent": null,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "summarized",
+          "summarized",
+          "summarized"
+        ]
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "summarized",
+          "summarized",
+          "summarized"
+        ]
+      }
+    },
+    "current": {
+      "result": "found",
+      "fixSilent": false,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "summarized",
+          "summarized",
+          "summarized"
+        ],
+        "functionsAnalyzed": 20,
+        "functionsOverBudget": 2,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          159,
+          176,
+          177
+        ],
+        "matches": [
+          {
+            "rule": "CL2",
+            "level": "warning",
+            "message": "Stack buffer lifetime ends while asynchronous work may still access it",
+            "primary": [
+              "mst_solver_inl.cuh",
+              185
+            ],
+            "first": [
+              "device_scalar.hpp",
+              202
+            ],
+            "matchedLines": [
+              176
+            ]
+          }
+        ]
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "summarized",
+          "summarized",
+          "summarized"
+        ],
+        "functionsAnalyzed": 20,
+        "functionsOverBudget": 2,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          160,
+          177,
+          179
+        ],
+        "matches": [
+          {
+            "rule": "CL2",
+            "level": "warning",
+            "message": "Stack buffer lifetime ends while asynchronous work may still access it",
+            "primary": [
+              "mst_solver_inl.cuh",
+              187
+            ],
+            "first": [
+              "device_scalar.hpp",
+              202
+            ],
+            "matchedLines": [
+              177
+            ]
+          }
+        ]
+      }
+    },
+    "labelFile": "cpp/include/raft/sparse/solver/detail/mst_solver_inl.cuh",
+    "labelRule": "CL2"
+  },
+  {
+    "dataset": "real-bugs-heldout",
+    "id": "raft-device-reference-read",
+    "inRuleScope": true,
+    "previous": {
+      "result": "found",
+      "fixSilent": true,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "summarized",
+          "summarized",
+          "summarized"
+        ]
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "summarized",
+          "summarized",
+          "summarized"
+        ]
+      }
+    },
+    "current": {
+      "result": "found",
+      "fixSilent": false,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "summarized",
+          "summarized",
+          "summarized"
+        ],
+        "functionsAnalyzed": 65,
+        "functionsOverBudget": 9,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          55,
+          56
+        ],
+        "matches": [
+          {
+            "rule": "CL2",
+            "level": "warning",
+            "message": "Stack buffer lifetime ends while asynchronous work may still access it",
+            "primary": [
+              "device_container_policy.hpp",
+              56
+            ],
+            "first": [
+              "cudart_utils.hpp",
+              139
+            ],
+            "matchedLines": [
+              55,
+              56
+            ]
+          },
+          {
+            "rule": "CL1",
+            "level": "warning",
+            "message": "Host reads the destination before asynchronous D2H completion",
+            "primary": [
+              "device_container_policy.hpp",
+              56
+            ],
+            "first": [
+              "cudart_utils.hpp",
+              139
+            ],
+            "matchedLines": [
+              55,
+              56
+            ]
+          }
+        ]
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "summarized",
+          "summarized",
+          "summarized"
+        ],
+        "functionsAnalyzed": 65,
+        "functionsOverBudget": 10,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          58,
+          60
+        ],
+        "matches": [
+          {
+            "rule": "CL2",
+            "level": "warning",
+            "message": "Stack buffer lifetime ends while asynchronous work may still access it",
+            "primary": [
+              "device_container_policy.hpp",
+              60
+            ],
+            "first": [
+              "cudart_utils.hpp",
+              139
+            ],
+            "matchedLines": [
+              58,
+              60
+            ]
+          },
+          {
+            "rule": "CL1",
+            "level": "warning",
+            "message": "Host reads the destination before asynchronous D2H completion",
+            "primary": [
+              "device_container_policy.hpp",
+              60
+            ],
+            "first": [
+              "cudart_utils.hpp",
+              139
+            ],
+            "matchedLines": [
+              58,
+              60
+            ]
+          }
+        ]
+      }
+    },
+    "labelFile": "cpp/include/raft/core/device_container_policy.hpp",
+    "labelRule": "CL1"
+  },
+  {
+    "dataset": "real-bugs-heldout",
+    "id": "cugraph-bfs-source-temporary",
+    "inRuleScope": true,
+    "previous": {
+      "result": "found",
+      "fixSilent": false,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "summarized",
+          "summarized",
+          "summarized"
+        ]
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "summarized",
+          "summarized",
+          "summarized"
+        ]
+      }
+    },
+    "current": {
+      "result": "found",
+      "fixSilent": false,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "summarized",
+          "summarized",
+          "summarized"
+        ],
+        "functionsAnalyzed": 32,
+        "functionsOverBudget": 6,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          141
+        ],
+        "matches": [
+          {
+            "rule": "CL2",
+            "level": "warning",
+            "message": "Stack buffer lifetime ends while asynchronous work may still access it",
+            "primary": [
+              "bfs_test.cpp",
+              213
+            ],
+            "first": [
+              "device_scalar.hpp",
+              196
+            ],
+            "matchedLines": [
+              141
+            ]
+          },
+          {
+            "rule": "CL2",
+            "level": "warning",
+            "message": "Stack buffer lifetime ends while asynchronous work may still access it",
+            "primary": [
+              "bfs_test.cpp",
+              220
+            ],
+            "first": [
+              "device_scalar.hpp",
+              196
+            ],
+            "matchedLines": [
+              141
+            ]
+          },
+          {
+            "rule": "CL2",
+            "level": "warning",
+            "message": "Stack buffer lifetime ends while asynchronous work may still access it",
+            "primary": [
+              "bfs_test.cpp",
+              223
+            ],
+            "first": [
+              "device_scalar.hpp",
+              196
+            ],
+            "matchedLines": [
+              141
+            ]
+          },
+          {
+            "rule": "CL2",
+            "level": "warning",
+            "message": "Stack buffer lifetime ends while asynchronous work may still access it",
+            "primary": [
+              "bfs_test.cpp",
+              232
+            ],
+            "first": [
+              "device_scalar.hpp",
+              196
+            ],
+            "matchedLines": [
+              141
+            ]
+          },
+          {
+            "rule": "CL2",
+            "level": "warning",
+            "message": "Stack buffer lifetime ends while asynchronous work may still access it",
+            "primary": [
+              "bfs_test.cpp",
+              246
+            ],
+            "first": [
+              "device_scalar.hpp",
+              196
+            ],
+            "matchedLines": [
+              141
+            ]
+          },
+          {
+            "rule": "CL2",
+            "level": "warning",
+            "message": "Stack buffer lifetime ends while asynchronous work may still access it",
+            "primary": [
+              "bfs_test.cpp",
+              252
+            ],
+            "first": [
+              "device_scalar.hpp",
+              196
+            ],
+            "matchedLines": [
+              141
+            ]
+          },
+          {
+            "rule": "CL2",
+            "level": "warning",
+            "message": "Stack buffer lifetime ends while asynchronous work may still access it",
+            "primary": [
+              "bfs_test.cpp",
+              259
+            ],
+            "first": [
+              "device_scalar.hpp",
+              196
+            ],
+            "matchedLines": [
+              141
+            ]
+          }
+        ]
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "summarized",
+          "summarized",
+          "summarized"
+        ],
+        "functionsAnalyzed": 32,
+        "functionsOverBudget": 6,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          141,
+          142,
+          143,
+          144
+        ],
+        "matches": [
+          {
+            "rule": "CL2",
+            "level": "warning",
+            "message": "Stack buffer lifetime ends while asynchronous work may still access it",
+            "primary": [
+              "bfs_test.cpp",
+              216
+            ],
+            "first": [
+              "device_scalar.hpp",
+              196
+            ],
+            "matchedLines": [
+              142
+            ]
+          },
+          {
+            "rule": "CL2",
+            "level": "warning",
+            "message": "Stack buffer lifetime ends while asynchronous work may still access it",
+            "primary": [
+              "bfs_test.cpp",
+              223
+            ],
+            "first": [
+              "device_scalar.hpp",
+              196
+            ],
+            "matchedLines": [
+              142
+            ]
+          },
+          {
+            "rule": "CL2",
+            "level": "warning",
+            "message": "Stack buffer lifetime ends while asynchronous work may still access it",
+            "primary": [
+              "bfs_test.cpp",
+              226
+            ],
+            "first": [
+              "device_scalar.hpp",
+              196
+            ],
+            "matchedLines": [
+              142
+            ]
+          },
+          {
+            "rule": "CL2",
+            "level": "warning",
+            "message": "Stack buffer lifetime ends while asynchronous work may still access it",
+            "primary": [
+              "bfs_test.cpp",
+              235
+            ],
+            "first": [
+              "device_scalar.hpp",
+              196
+            ],
+            "matchedLines": [
+              142
+            ]
+          },
+          {
+            "rule": "CL2",
+            "level": "warning",
+            "message": "Stack buffer lifetime ends while asynchronous work may still access it",
+            "primary": [
+              "bfs_test.cpp",
+              249
+            ],
+            "first": [
+              "device_scalar.hpp",
+              196
+            ],
+            "matchedLines": [
+              142
+            ]
+          },
+          {
+            "rule": "CL2",
+            "level": "warning",
+            "message": "Stack buffer lifetime ends while asynchronous work may still access it",
+            "primary": [
+              "bfs_test.cpp",
+              255
+            ],
+            "first": [
+              "device_scalar.hpp",
+              196
+            ],
+            "matchedLines": [
+              142
+            ]
+          }
+        ]
+      }
+    },
+    "labelFile": "cpp/tests/traversal/bfs_test.cpp",
+    "labelRule": "CL2"
+  },
+  {
+    "dataset": "real-bugs-heldout",
+    "id": "warp-memtile-scratch-free",
+    "inRuleScope": true,
+    "previous": {
+      "result": "missed",
+      "fixSilent": null,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": []
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": []
+      }
+    },
+    "current": {
+      "result": "missed",
+      "fixSilent": null,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [],
+        "functionsAnalyzed": 192,
+        "functionsOverBudget": 28,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          1414,
+          1417
+        ],
+        "matches": []
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [],
+        "functionsAnalyzed": 193,
+        "functionsOverBudget": 28,
+        "returncode": 0,
+        "errorCount": 0
+      }
+    },
+    "labelFile": "warp/native/warp.cu",
+    "labelRule": "CL3"
+  },
+  {
+    "dataset": "real-bugs-heldout-0.6.0",
+    "id": "cuco-dynamic-map-success-count",
+    "inRuleScope": true,
+    "previous": {
+      "result": "found",
+      "fixSilent": true,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": []
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": []
+      }
+    },
+    "current": {
+      "result": "found",
+      "fixSilent": true,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [],
+        "functionsAnalyzed": 5,
+        "functionsOverBudget": 4,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          173,
+          178,
+          179,
+          221,
+          226,
+          227
+        ],
+        "matches": [
+          {
+            "rule": "CL2",
+            "level": "warning",
+            "message": "Stack buffer lifetime ends while asynchronous work may still access it",
+            "primary": [
+              "dynamic_map.inl",
+              149
+            ],
+            "first": [
+              "dynamic_map.inl",
+              173
+            ],
+            "matchedLines": [
+              173
+            ]
+          },
+          {
+            "rule": "CL1",
+            "level": "warning",
+            "message": "Host reads the destination before asynchronous D2H completion",
+            "primary": [
+              "dynamic_map.inl",
+              178
+            ],
+            "first": [
+              "dynamic_map.inl",
+              173
+            ],
+            "matchedLines": [
+              173,
+              178
+            ]
+          },
+          {
+            "rule": "CL1",
+            "level": "warning",
+            "message": "Host reads the destination before asynchronous D2H completion",
+            "primary": [
+              "dynamic_map.inl",
+              179
+            ],
+            "first": [
+              "dynamic_map.inl",
+              173
+            ],
+            "matchedLines": [
+              173,
+              179
+            ]
+          },
+          {
+            "rule": "CL2",
+            "level": "warning",
+            "message": "Stack buffer lifetime ends while asynchronous work may still access it",
+            "primary": [
+              "dynamic_map.inl",
+              219
+            ],
+            "first": [
+              "dynamic_map.inl",
+              221
+            ],
+            "matchedLines": [
+              221
+            ]
+          },
+          {
+            "rule": "CL1",
+            "level": "warning",
+            "message": "Host reads the destination before asynchronous D2H completion",
+            "primary": [
+              "dynamic_map.inl",
+              226
+            ],
+            "first": [
+              "dynamic_map.inl",
+              221
+            ],
+            "matchedLines": [
+              221,
+              226
+            ]
+          },
+          {
+            "rule": "CL1",
+            "level": "warning",
+            "message": "Host reads the destination before asynchronous D2H completion",
+            "primary": [
+              "dynamic_map.inl",
+              227
+            ],
+            "first": [
+              "dynamic_map.inl",
+              221
+            ],
+            "matchedLines": [
+              221,
+              227
+            ]
+          }
+        ]
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [],
+        "functionsAnalyzed": 5,
+        "functionsOverBudget": 4,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          173,
+          179,
+          180,
+          222,
+          228,
+          229
+        ],
+        "matches": []
+      }
+    },
+    "labelFile": "include/cuco/detail/dynamic_map.inl",
+    "labelRule": "CL1"
+  },
+  {
+    "dataset": "real-bugs-heldout-0.6.0",
+    "id": "cuopt-route-view-staging",
+    "inRuleScope": true,
+    "previous": {
+      "result": "found",
+      "fixSilent": true,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "summarized",
+          "summarized",
+          "summarized"
+        ]
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "summarized",
+          "summarized",
+          "summarized"
+        ]
+      }
+    },
+    "current": {
+      "result": "found",
+      "fixSilent": true,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "summarized",
+          "summarized",
+          "summarized"
+        ],
+        "functionsAnalyzed": 68,
+        "functionsOverBudget": 23,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          298,
+          299,
+          300
+        ],
+        "matches": [
+          {
+            "rule": "CL2",
+            "level": "warning",
+            "message": "Stack buffer lifetime ends while asynchronous work may still access it",
+            "primary": [
+              "solution.cu",
+              68
+            ],
+            "first": [
+              "device_scalar.hpp",
+              196
+            ],
+            "matchedLines": [
+              299
+            ]
+          },
+          {
+            "rule": "CL2",
+            "level": "warning",
+            "message": "Stack buffer lifetime ends while asynchronous work may still access it",
+            "primary": [
+              "solution.cu",
+              239
+            ],
+            "first": [
+              "solution.cu",
+              299
+            ],
+            "matchedLines": [
+              299
+            ]
+          }
+        ]
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [
+          "summarized",
+          "summarized",
+          "summarized"
+        ],
+        "functionsAnalyzed": 66,
+        "functionsOverBudget": 23,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          299,
+          300,
+          301,
+          302,
+          303,
+          304,
+          305,
+          306,
+          307,
+          308,
+          309,
+          310,
+          311,
+          312
+        ],
+        "matches": []
+      }
+    },
+    "labelFile": "cpp/src/routing/solution/solution.cu",
+    "labelRule": "CL2"
+  },
+  {
+    "dataset": "real-bugs-heldout-0.6.0",
+    "id": "spark-rapids-shuffle-offset-info",
+    "inRuleScope": true,
+    "previous": {
+      "result": "not-analyzable",
+      "fixSilent": null,
+      "buggy": {
+        "status": "failed",
+        "relaxed": false,
+        "helpers": [
+          "absent at this revision",
+          "summarized",
+          "summarized",
+          "summarized"
+        ]
+      },
+      "fixed": {
+        "status": "failed",
+        "relaxed": false,
+        "helpers": [
+          "absent at this revision",
+          "summarized",
+          "summarized",
+          "summarized"
+        ]
+      }
+    },
+    "current": {
+      "result": "not-analyzable",
+      "fixSilent": null,
+      "buggy": {
+        "status": "failed",
+        "relaxed": false,
+        "helpers": [
+          "absent at this revision",
+          "summarized",
+          "summarized",
+          "summarized"
+        ],
+        "returncode": 1,
+        "errorCount": 20,
+        "firstError": "'operator+' cannot be the name of a variable or data member"
+      },
+      "fixed": {
+        "status": "failed",
+        "relaxed": false,
+        "helpers": [
+          "absent at this revision",
+          "summarized",
+          "summarized",
+          "summarized"
+        ],
+        "returncode": 1,
+        "errorCount": 20,
+        "firstError": "'operator+' cannot be the name of a variable or data member"
+      }
+    },
+    "labelFile": "src/main/cpp/src/shuffle_assemble.cu",
+    "labelRule": "CL2"
+  },
+  {
+    "dataset": "real-bugs-heldout-0.6.0",
+    "id": "ngp-exposure-gradient-read",
+    "inRuleScope": true,
+    "previous": {
+      "result": "not-analyzable",
+      "fixSilent": null,
+      "buggy": {
+        "status": "failed",
+        "relaxed": false,
+        "helpers": []
+      },
+      "fixed": {
+        "status": "failed",
+        "relaxed": false,
+        "helpers": []
+      }
+    },
+    "current": {
+      "result": "found",
+      "fixSilent": false,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": true,
+        "helpers": [],
+        "functionsAnalyzed": 82,
+        "functionsOverBudget": 21,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          3163,
+          3169
+        ],
+        "matches": [
+          {
+            "rule": "CL2",
+            "level": "warning",
+            "message": "Host container is destroyed, releasing its buffer, while asynchronous work may still use it",
+            "primary": [
+              "testbed_nerf.cu",
+              3189
+            ],
+            "first": [
+              "testbed_nerf.cu",
+              3188
+            ],
+            "matchedLines": [
+              3163
+            ]
+          }
+        ]
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": true,
+        "helpers": [],
+        "functionsAnalyzed": 82,
+        "functionsOverBudget": 21,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          3163,
+          3169
+        ],
+        "matches": [
+          {
+            "rule": "CL2",
+            "level": "warning",
+            "message": "Host container is destroyed, releasing its buffer, while asynchronous work may still use it",
+            "primary": [
+              "testbed_nerf.cu",
+              3189
+            ],
+            "first": [
+              "testbed_nerf.cu",
+              3188
+            ],
+            "matchedLines": [
+              3163
+            ]
+          }
+        ]
+      }
+    },
+    "labelFile": "src/testbed_nerf.cu",
+    "labelRule": "CL1"
+  },
+  {
+    "dataset": "real-bugs-heldout-0.6.0",
+    "id": "gromacs-shift-vector-event",
+    "inRuleScope": true,
+    "previous": {
+      "result": "missed",
+      "fixSilent": null,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": []
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": []
+      }
+    },
+    "current": {
+      "result": "missed",
+      "fixSilent": null,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [],
+        "functionsAnalyzed": 39,
+        "functionsOverBudget": 2,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          1775,
+          1801,
+          1930
+        ],
+        "matches": []
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [],
+        "functionsAnalyzed": 39,
+        "functionsOverBudget": 2,
+        "returncode": 0,
+        "errorCount": 0
+      }
+    },
+    "labelFile": "src/gromacs/mdlib/sim_util.cpp",
+    "labelRule": "CL4"
+  },
+  {
+    "dataset": "real-bugs-heldout-0.6.0",
+    "id": "gromacs-nonlocal-x-wait",
+    "inRuleScope": true,
+    "previous": {
+      "result": "missed",
+      "fixSilent": null,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": []
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": []
+      }
+    },
+    "current": {
+      "result": "missed",
+      "fixSilent": null,
+      "buggy": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [],
+        "functionsAnalyzed": 0,
+        "functionsOverBudget": 0,
+        "returncode": 0,
+        "errorCount": 0,
+        "siteLines": [
+          1269,
+          1477,
+          1479
+        ],
+        "matches": []
+      },
+      "fixed": {
+        "status": "parsed",
+        "relaxed": false,
+        "helpers": [],
+        "functionsAnalyzed": 0,
+        "functionsOverBudget": 0,
+        "returncode": 0,
+        "errorCount": 0
+      }
+    },
+    "labelFile": "src/gromacs/mdlib/sim_util.cpp",
+    "labelRule": "CL4"
+  }
+]

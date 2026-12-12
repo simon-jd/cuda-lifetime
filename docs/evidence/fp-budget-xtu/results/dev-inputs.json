@@ -1,0 +1,12 @@
+{
+  "native": "88cbd9b3dda3e776a2d68aceeac61cd063ce06966b5b4c32bf2e0013bb79040a",
+  "driver": "3e6351fa1cae4647022844ea392e22692dca98d05b4396728b9658812f8246c4",
+  "files": {
+    "real-bugs/commands.json": "147d67a4f33717b3dfca18e1dbbcd5539728d9201fbf3b98899f25c7c90e09ff",
+    "real-bugs/cases.json": "4dc0e3d96843fce42d4af8f2658a68a825bc620ae5e1118dc4a63781c7d4cf7f",
+    "real-bugs-heldout/commands.json": "b6c79af5e6f0734cd96335fc4698da1e63b632927873080f27a50eb9d19fb0f4",
+    "real-bugs-heldout/cases.json": "27977738a646d8ce803becd447bb0c025c114fcc0fdc57772680db5fc777577d",
+    "real-bugs-heldout-0.6.0/commands.json": "866c9608a99c316d88e869feaa46d91f88ee62bb955f4bd80b5ba99ac4653b91",
+    "real-bugs-heldout-0.6.0/cases.json": "919e382ff083db42d2bee56002943e8b14a9af3428498e2f7331aee99c97ae54"
+  }
+}
