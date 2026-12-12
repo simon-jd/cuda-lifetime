@@ -56,6 +56,10 @@ struct AnalysisInfo {
   unsigned pathsEndedBeforeThrow = 0;
   // Standard-library internals (reference counts, streams, locks) evaluated without inlining.
   unsigned libraryCallsNotInlined = 0;
+  // Canonical declarations whose scanned bodies have no path to a CUDA
+  // effect or other operation that requires inspecting the body.
+  std::set<const clang::FunctionDecl *> nonCudaBodies;
+  unsigned nonCudaCallsNotInlined = 0;
   unsigned pendingMemberCallUses = 0, pendingArgumentUses = 0, pendingPointerEscapes = 0;
   // Top-level functions CSA analyzed: the denominator for budgetExhausted.
   unsigned functionsAnalyzed = 0;
@@ -69,6 +73,8 @@ bool loadModels(const std::string &directory, std::string &error);
 // in one of the toolkit's API headers (by file name, so a stub header with the
 // same name also qualifies). Project functions that merely share the prefix are not.
 bool isCudaApi(const clang::FunctionDecl *decl);
+// Includes built-in effects, even with local API declarations.
+bool hasCallEffect(const clang::FunctionDecl *decl);
 // The copy a function's body queues on its own parameters, or failing that
 // the synchronization it performs on every path, derived from its AST
 // through the calls it makes (CUDA calls, models, other bodies).

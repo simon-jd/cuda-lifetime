@@ -679,6 +679,11 @@ class AsyncLifetimeChecker
   }
 
 public:
+  static bool hasCallEffect(const FunctionDecl *fd) {
+    const auto n = declName(fd);
+    return !model(n).effect.empty() || n == "free" || n == "malloc" || n == "calloc" || n == "realloc" ||
+           n == "operator delete" || n == "operator delete[]";
+  }
   // Summaries of bodies: the copy a function queues on its own parameters,
   // composed from the CUDA calls, models and other bodies it calls. They are
   // flow-insensitive "may" summaries: a copy on any path counts, and a body
@@ -1780,7 +1785,7 @@ public:
     return true;
   }
   bool evalCall(const CallEvent &call, CheckerContext &c) const;
-  bool evalLibraryInternal(const CallEvent &call, CheckerContext &c) const;
+  bool evalUnrelated(const CallEvent &call, CheckerContext &c) const;
   bool evalHandleAccessor(const CallEvent &call, CheckerContext &c) const;
   bool evalResourceStream(const CallEvent &call, CheckerContext &c) const;
   bool evalClassifier(const CallEvent &call, CheckerContext &c, const cudalifetime::Model &m) const;
@@ -2437,10 +2442,23 @@ static bool libraryInternal(const FunctionDecl *fd, const SourceManager &sources
   return false;
 }
 
-bool AsyncLifetimeChecker::evalLibraryInternal(const CallEvent &call, CheckerContext &c) const {
+bool AsyncLifetimeChecker::evalUnrelated(const CallEvent &call, CheckerContext &c) const {
   const auto *fd = dyn_cast_or_null<FunctionDecl>(call.getDecl());
-  if (!libraryInternal(fd, c.getSourceManager()))
+  if (!fd)
     return false;
+  const bool library = libraryInternal(fd, c.getSourceManager());
+  if (!library) {
+    // Only skip a scanned definition. Preserve aliases returned by pointer
+    // and reference helpers, predicates on checked API status, record
+    // construction and dynamic dispatch.
+    const auto *expr = dyn_cast<CallExpr>(call.getOriginExpr());
+    const auto *method = dyn_cast<CXXMethodDecl>(fd);
+    const auto type = fd->getReturnType();
+    if (!expr || !expr->getDirectCallee() || (method && method->isVirtual()) || fd->getBuiltinID() ||
+        isa<CXXConstructorDecl, CXXDestructorDecl>(fd) || (!type->isVoidType() && !type->isArithmeticType()) ||
+        type->isBooleanType() || !cudalifetime::info().nonCudaBodies.count(fd->getCanonicalDecl()))
+      return false;
+  }
   ProgramStateRef s = reach(call, c.getState());
   const bool reached = !s->get<MutableReach>().isEmpty() || !s->get<ReadOnlyReach>().isEmpty();
   if (reached)
@@ -2450,7 +2468,10 @@ bool AsyncLifetimeChecker::evalLibraryInternal(const CallEvent &call, CheckerCon
   if (!result->isVoidType())
     s = s->BindExpr(call.getOriginExpr(), c.getStackFrame(),
                     c.getSValBuilder().conjureSymbolVal(call, result, c.blockCount(), this));
-  ++cudalifetime::info().libraryCallsNotInlined;
+  if (library)
+    ++cudalifetime::info().libraryCallsNotInlined;
+  else
+    ++cudalifetime::info().nonCudaCallsNotInlined;
   c.addTransition(s);
   return true;
 }
@@ -2620,7 +2641,7 @@ bool AsyncLifetimeChecker::evalCall(const CallEvent &call, CheckerContext &c) co
   const auto m = model(name(call));
   const Effect effect = effectOf(m.effect);
   if (effect == Effect::None && call.getOriginExpr() &&
-      (evalResourceStream(call, c) || evalLibraryInternal(call, c) || evalHandleAccessor(call, c)))
+      (evalResourceStream(call, c) || evalUnrelated(call, c) || evalHandleAccessor(call, c)))
     return true;
   if (effect == Effect::None || effect == Effect::Observe || effect == Effect::ReturnsDevicePointer ||
       !call.getOriginExpr())
@@ -2750,6 +2771,9 @@ bool cudalifetime::summarize(const FunctionDecl *decl, Model &out) {
     return false;
   out = summary.copy ? *summary.copy : *summary.sync;
   return true;
+}
+bool cudalifetime::hasCallEffect(const FunctionDecl *decl) {
+  return AsyncLifetimeChecker::hasCallEffect(decl);
 }
 bool cudalifetime::isCudaApi(const FunctionDecl *decl) {
   if (!decl || isa<CXXMethodDecl>(decl) || !decl->getIdentifier() || !decl->getName().starts_with("cu"))

@@ -2,6 +2,7 @@
 #include "tool/SarifConsumer.h"
 #include "clang/Analysis/PathDiagnostic.h"
 #include "clang/AST/RecursiveASTVisitor.h"
+#include "clang/AST/Attr.h"
 #include "clang/AST/ExprCXX.h"
 #include "clang/Frontend/CompilerInstance.h"
 #include "clang/Frontend/FrontendActions.h"
@@ -18,6 +19,7 @@
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/JSON.h"
 #include "llvm/Support/FormatVariadic.h"
+#include "llvm/Support/SaveAndRestore.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/Support/raw_ostream.h"
 #include <algorithm>
@@ -41,19 +43,57 @@ llvm::cl::opt<std::string> resourceDir("resource-dir", llvm::cl::desc("Clang bui
 unsigned parsed = 0;
 bool skippedNoCuda = false;
 std::set<std::string> unsupportedRoots;
+// Collect reverse edges during the existing TU scan. Propagate after the
+// traversal: seeing a back edge before the CUDA call in a recursive group
+// must not cause any member of the group to be classified as unrelated.
+struct InlinePolicy {
+  using Function = const FunctionDecl *;
+  std::map<Function, std::vector<Function>> callers;
+  std::set<Function> bodies, required;
+
+  void finish() {
+    std::vector<Function> work(required.begin(), required.end());
+    while (!work.empty()) {
+      Function callee = work.back();
+      work.pop_back();
+      bodies.erase(callee);
+      auto it = callers.find(callee);
+      if (it != callers.end())
+        for (Function caller : it->second)
+          if (required.insert(caller).second)
+            work.push_back(caller);
+    }
+    cudalifetime::info().nonCudaBodies = std::move(bodies);
+  }
+};
 // Start at source-file definitions, then follow actual direct callees. Merely
 // including a CUDA header must not force analysis of every unused inline body.
 class ReachableCuda : public RecursiveASTVisitor<ReachableCuda> {
   std::set<const FunctionDecl *> visited;
   bool auditStaticLocals;
+  InlinePolicy *policy;
+  const FunctionDecl *current = nullptr;
+  void retain() {
+    if (policy && current) policy->required.insert(current);
+  }
+  void cudaUse() { found = true; retain(); }
 public:
-  explicit ReachableCuda(bool audit = true) : auditStaticLocals(audit) {}
+  explicit ReachableCuda(bool audit = true, InlinePolicy *policy = nullptr) : auditStaticLocals(audit), policy(policy) {}
   bool found = false;
   void inspect(const FunctionDecl *decl) {
     if (!decl) return;
     std::string qualified = decl->getQualifiedNameAsString();
-    if (cudalifetime::isCudaApi(decl) || cudalifetime::info().models.count(qualified)) { found = true; return; }
-    if (!visited.insert(decl->getCanonicalDecl()).second) return;
+    if (cudalifetime::isCudaApi(decl) || cudalifetime::info().models.count(qualified)) { cudaUse(); return; }
+    const auto *key = decl->getCanonicalDecl();
+    if (policy && current) policy->callers[key].push_back(current);
+    if (!visited.insert(key).second) return;
+    llvm::SaveAndRestore scope(current, key);
+    // Keep checked-status paths, memory management and resource lookups
+    // even when the call is not declared by a CUDA header.
+    if (policy && (cudalifetime::hasCallEffect(decl) || decl->isNoReturn() ||
+                   decl->hasAttr<AnalyzerNoReturnAttr>() || qualified == "raft::resource::get_cuda_stream" ||
+                   qualified == "raft::resource::set_cuda_stream"))
+      retain();
     if (const auto *dtor = dyn_cast<CXXDestructorDecl>(decl)) {
       if (const auto *record = dtor->getParent()->getDefinition()) {
         for (const auto *field : record->fields()) inspectDestructor(field->getType(), decl->getASTContext());
@@ -62,6 +102,7 @@ public:
     }
     decl = decl->getDefinition();
     if (!decl) return;
+    if (policy && decl->hasBody() && !decl->isDependentContext()) policy->bodies.insert(key);
     if (const auto *ctor = dyn_cast<CXXConstructorDecl>(decl))
       for (const auto *init : ctor->inits()) TraverseStmt(init->getInit());
     TraverseStmt(decl->getBody());
@@ -70,12 +111,29 @@ public:
     if (const auto *record = ctx.getBaseElementType(type)->getAsCXXRecordDecl()) inspect(record->getDestructor());
   }
   bool VisitCallExpr(CallExpr *call) {
-    if (!call->getDirectCallee()) found = true; // An indirect call is not proof of no CUDA use.
-    else if (const auto *method = dyn_cast<CXXMethodDecl>(call->getDirectCallee()); method && method->isVirtual()) found = true;
+    if (!call->getDirectCallee()) cudaUse(); // An indirect call is not proof of no CUDA use.
+    else if (const auto *method = dyn_cast<CXXMethodDecl>(call->getDirectCallee()); method && method->isVirtual()) cudaUse();
     else inspect(call->getDirectCallee());
     return true;
   }
-  bool VisitCUDAKernelCallExpr(CUDAKernelCallExpr *) { found = true; return true; }
+  bool VisitCUDAKernelCallExpr(CUDAKernelCallExpr *) { cudaUse(); return true; }
+  bool VisitBinaryOperator(BinaryOperator *expr) {
+    // A helper may install a stream or buffer alias before any operation
+    // is pending, including through a field or a caller's output parameter.
+    if (expr->isAssignmentOp() && expr->getLHS()->getType()->isPointerType()) retain();
+    return true;
+  }
+  bool VisitCXXThrowExpr(CXXThrowExpr *) { retain(); return true; }
+  bool VisitCXXNewExpr(CXXNewExpr *expr) { inspect(expr->getOperatorNew()); return true; }
+  bool VisitCXXDefaultArgExpr(CXXDefaultArgExpr *expr) { return TraverseStmt(expr->getExpr()); }
+  bool VisitCXXDefaultInitExpr(CXXDefaultInitExpr *expr) { return TraverseStmt(expr->getExpr()); }
+  bool VisitDeclRefExpr(DeclRefExpr *expr) {
+    // A pending buffer accessed through a global need not reach an argument.
+    if (policy)
+      if (const auto *var = dyn_cast<VarDecl>(expr->getDecl()); var && var->hasGlobalStorage() && !var->isConstexpr())
+        retain();
+    return true;
+  }
   bool VisitCXXConstructExpr(CXXConstructExpr *expr) { inspect(expr->getConstructor()); return true; }
   bool VisitVarDecl(VarDecl *decl) {
     inspectDestructor(decl->getType(), decl->getASTContext());
@@ -89,6 +147,7 @@ public:
   }
   bool VisitCXXBindTemporaryExpr(CXXBindTemporaryExpr *expr) { inspect(expr->getTemporary()->getDestructor()); return true; }
   bool VisitCXXDeleteExpr(CXXDeleteExpr *expr) {
+    inspect(expr->getOperatorDelete());
     if (!expr->getDestroyedType().isNull())
       if (const auto *record = expr->getDestroyedType()->getAsCXXRecordDecl()) inspect(record->getDestructor());
     return true;
@@ -97,7 +156,8 @@ public:
 class SourceRoots : public RecursiveASTVisitor<SourceRoots> {
   SourceManager &sources;
 public:
-  ReachableCuda scan;
+  InlinePolicy policy;
+  ReachableCuda scan{true, &policy};
   explicit SourceRoots(SourceManager &sources) : sources(sources) {}
   bool shouldVisitTemplateInstantiations() const { return true; }
   bool inMainFile(SourceLocation loc) const { return loc.isValid() && sources.isWrittenInMainFile(sources.getExpansionLoc(loc)); }
@@ -145,7 +205,10 @@ public:
     SourceRoots roots(ctx.getSourceManager());
     roots.TraverseDecl(ctx.getTranslationUnitDecl());
     skippedNoCuda = !roots.scan.found;
-    if (!skippedNoCuda) analysis->HandleTranslationUnit(ctx);
+    if (!skippedNoCuda) {
+      roots.policy.finish();
+      analysis->HandleTranslationUnit(ctx);
+    }
   }
 };
 // Summaries for other translation units: every function defined in the main
@@ -318,6 +381,7 @@ int main(int argc, const char **argv) {
       {"cudaFailurePathsSkipped",cudalifetime::info().cudaFailurePathsSkipped},
       {"pathsEndedBeforeThrow",cudalifetime::info().pathsEndedBeforeThrow},
       {"libraryCallsNotInlined",cudalifetime::info().libraryCallsNotInlined},
+      {"nonCudaCallsNotInlined",cudalifetime::info().nonCudaCallsNotInlined},
       {"defaultStreamMode",cudalifetime::info().perThread ? "per-thread" : "legacy"},
       {"seconds",seconds}, {"peakRssKiB",static_cast<int64_t>(usage.ru_maxrss)}, {"assumptions",std::move(assumptions)}};
   std::error_code ec;
