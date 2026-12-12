@@ -716,13 +716,14 @@ public:
   struct Through {
     unsigned callee = 0;
     std::vector<Forwarded> args;
+    bool retries = false;
   };
   struct Summary {
     bool done = false, synchronizes = false, copies = false;
     // The external format describes one effect. Do not lift a single
     // event out of a sequence of operations in a wrapper.
     unsigned events = 0;
-    bool otherWork = false;
+    bool otherWork = false, changesHandle = false;
     std::optional<cudalifetime::Model> copy, ordering;
     std::optional<Through> through;
   };
@@ -749,16 +750,22 @@ public:
     const auto *ref = dyn_cast<DeclRefExpr>(e);
     return ref ? dyn_cast<FunctionDecl>(ref->getDecl()) : nullptr;
   }
+  static bool completionQuery(const std::string &name) {
+    return name == "cudaStreamQuery" || name == "cudaEventQuery";
+  }
   // The model of a call to a body summarized as calling through a parameter,
   // once the function passed for it is known: the target's synchronization,
   // with its operands taken from the arguments the body forwards to it.
   static std::optional<cudalifetime::Model> resolveThrough(const Through &through, const FunctionDecl *target) {
-    const cudalifetime::Model m = model(declName(target));
+    const auto name = declName(target);
+    if (completionQuery(name) && !through.retries)
+      return std::nullopt;
+    const cudalifetime::Model m = model(name);
     const Effect e = effectOf(m.effect);
     if (e != Effect::SyncStream && e != Effect::SyncEvent && e != Effect::SyncDevice)
       return std::nullopt;
     cudalifetime::Model out;
-    out.function = declName(target);
+    out.function = name;
     out.effect = m.effect;
     out.assumption = true;
     for (const auto &[key, index] : m.args) {
@@ -1011,9 +1018,68 @@ public:
     }
     return doomed;
   }
-  // Whether every path from the body's entry to its normal exit passes the
-  // call: paths that throw or call a function that never returns don't count.
-  static bool alwaysReached(const FunctionDecl *fd, const CallExpr *call) {
+  // Every path from start to normal exit must pass a block containing the
+  // call. Paths that throw or call a function that never returns don't count.
+  static bool mustPass(const CFG &cfg, const CFGBlock *start, const llvm::SmallPtrSetImpl<const CFGBlock *> &at) {
+    std::vector<const CFGBlock *> work{start};
+    llvm::SmallPtrSet<const CFGBlock *, 32> seen;
+    while (!work.empty()) {
+      const CFGBlock *block = work.back();
+      work.pop_back();
+      if (!block || !seen.insert(block).second || at.count(block))
+        continue;
+      if (block == &cfg.getExit())
+        return false;
+      if (deadEnd(block))
+        continue;
+      for (const auto &next : block->succs())
+        work.push_back(next.getReachableBlock());
+    }
+    return true;
+  }
+  // Recognize a test of the query itself, or RAFT's "r = query(object);
+  // if (r != cudaErrorNotReady) break" in the same block. An unconditional
+  // invocation alone says nothing about what happens on NotReady.
+  static const CFGBlock *notReadyEdge(const CFGBlock *block, const CallExpr *call, ASTContext &context) {
+    if (block->succ_size() != 2 || !isa_and_nonnull<IfStmt, WhileStmt, DoStmt, ForStmt>(block->getTerminatorStmt()))
+      return nullptr;
+    const auto *condition = dyn_cast_or_null<Expr>(block->getTerminatorCondition());
+    if (!condition)
+      return nullptr;
+    const Expr *status = condition->IgnoreParenImpCasts();
+    bool takeTrue = true;
+    if (const auto *test = dyn_cast<BinaryOperator>(status); test && test->isEqualityOp()) {
+      status = test->getLHS()->IgnoreParenImpCasts();
+      const Expr *rhs = test->getRHS()->IgnoreParenImpCasts();
+      const auto *ref = dyn_cast<DeclRefExpr>(rhs);
+      if (ref && isa<EnumConstantDecl>(ref->getDecl()) && ref->getDecl()->getName() == "cudaErrorNotReady")
+        takeTrue = test->getOpcode() == BO_EQ;
+      else if (auto value = rhs->getIntegerConstantExpr(context); value && value->isZero())
+        takeTrue = test->getOpcode() == BO_NE;
+      else
+        return nullptr;
+    }
+    if (status != call) {
+      const auto *ref = dyn_cast<DeclRefExpr>(status);
+      const auto *var = ref ? dyn_cast<VarDecl>(ref->getDecl()) : nullptr;
+      if (!var || !var->hasLocalStorage())
+        return nullptr;
+      const Expr *assigned = nullptr;
+      for (const auto &element : *block)
+        if (auto statement = element.getAs<CFGStmt>()) {
+          const auto *op = dyn_cast<BinaryOperator>(statement->getStmt());
+          if (!op || !op->isAssignmentOp())
+            continue;
+          const auto *lhs = dyn_cast<DeclRefExpr>(op->getLHS()->IgnoreParenImpCasts());
+          if (lhs && lhs->getDecl() == var)
+            assigned = op->getOpcode() == BO_Assign ? op->getRHS()->IgnoreParenImpCasts() : nullptr;
+        }
+      if (assigned != call)
+        return nullptr;
+    }
+    return block->succ_begin()[takeTrue ? 0 : 1].getReachableBlock();
+  }
+  static bool alwaysReached(const FunctionDecl *fd, const CallExpr *call, bool *retries = nullptr) {
     auto cfg = CFG::buildCFG(fd, fd->getBody(), &fd->getASTContext(), CFG::BuildOptions());
     if (!cfg)
       return false;
@@ -1022,22 +1088,13 @@ public:
       for (const auto &element : *block)
         if (auto statement = element.getAs<CFGStmt>(); statement && statement->getStmt() == call)
           at.insert(block);
-    if (at.empty())
+    if (at.empty() || !mustPass(*cfg, &cfg->getEntry(), at))
       return false;
-    std::vector<const CFGBlock *> work{&cfg->getEntry()};
-    llvm::SmallPtrSet<const CFGBlock *, 32> seen;
-    while (!work.empty()) {
-      const CFGBlock *block = work.back();
-      work.pop_back();
-      if (!block || !seen.insert(block).second || at.count(block))
-        continue;
-      if (block == &cfg->getExit())
-        return false;
-      if (deadEnd(block))
-        continue;
-      for (const auto &next : block->succs())
-        work.push_back(next.getReachableBlock());
-    }
+    // A bounded poll can exit before trying again. Check the NotReady
+    // path with the same normal-exit test, starting after the query.
+    if (retries && at.size() == 1)
+      if (const auto *next = notReadyEdge(*at.begin(), call, fd->getASTContext()))
+        *retries = mustPass(*cfg, next, at);
     return true;
   }
   static bool neverReturns(const FunctionDecl *fd) {
@@ -1073,6 +1130,7 @@ public:
     visitor.TraverseStmt(definition->getBody());
     Summary result;
     result.done = true;
+    result.changesHandle = visitor.changesHandle;
     std::vector<cudalifetime::Model> copies;
     std::optional<cudalifetime::Model> event;
     auto forwardsAll = [&](const CallExpr *call) {
@@ -1084,20 +1142,23 @@ public:
     for (const CallExpr *call : visitor.calls) {
       const FunctionDecl *callee = call->getDirectCallee();
       if (!callee) {
+        bool retries = false;
         if (int param = calleeParameter(call, definition);
-            param >= 0 && !result.through && !neverReturns(definition) && alwaysReached(definition, call))
-          result.through = Through{static_cast<unsigned>(param), forwardsAll(call)};
+            param >= 0 && !result.through && !neverReturns(definition) && alwaysReached(definition, call, &retries))
+          result.through = Through{static_cast<unsigned>(param), forwardsAll(call), retries};
         continue;
       }
       // A callee that never returns (an error handler that synchronizes, then
       // throws) ends its path: what it does is never followed by the caller's code.
       if (isa<CXXOperatorCallExpr>(call) || neverReturns(callee))
         continue;
-      cudalifetime::Model m = model(declName(callee));
+      const auto calleeName = declName(callee);
+      cudalifetime::Model m = model(calleeName);
       if (m.effect.empty() && !cudalifetime::isCudaApi(callee)) {
         const Summary &inner = summaryOf(callee);
         result.synchronizes |= inner.synchronizes;
         result.otherWork |= inner.otherWork;
+        result.changesHandle |= inner.changesHandle;
         // An exported event will be counted below at this call.
         if (!inner.ordering)
           result.events += inner.events;
@@ -1117,7 +1178,7 @@ public:
                      f.param >= 0 && f.level == 0 && !result.through && !neverReturns(definition) &&
                      alwaysReached(definition, call)) {
             // This body passes its own function parameter on.
-            Through through{static_cast<unsigned>(f.param), {}};
+            Through through{static_cast<unsigned>(f.param), {}, inner.through->retries};
             for (const Forwarded &arg : inner.through->args)
               through.args.push_back(arg.param >= 0 && arg.level == 0 && unsigned(arg.param) < call->getNumArgs()
                                          ? forwarded(call->getArg(arg.param), definition, true)
@@ -1139,8 +1200,11 @@ public:
       else if ((e != Effect::None && e != Effect::Observe && e != Effect::AddressOnly) ||
                isa<CUDAKernelCallExpr>(call))
         result.otherWork = true;
+      const bool query = completionQuery(calleeName);
+      bool retries = false;
       if ((isEvent || e == Effect::SyncStream || e == Effect::SyncDevice) && !result.ordering &&
-          declName(callee) != "cudaEventQuery" && !neverReturns(definition) && alwaysReached(definition, call)) {
+          !neverReturns(definition) && alwaysReached(definition, call, query ? &retries : nullptr) &&
+          (!query || retries)) {
         cudalifetime::Model op;
         op.function = definition->getQualifiedNameAsString();
         op.effect = m.effect;
@@ -1204,9 +1268,14 @@ public:
       if (forwardsBuffer && forwardsStream)
         copies.push_back(copy);
     }
-    if (result.events == 1 && !result.otherWork && !result.through && !visitor.changesHandle && event &&
-        !definition->getReturnType()->isBooleanType())
+    if (result.events == 1 && !result.otherWork && !result.through && event)
       result.ordering = event;
+    // Operands refer to the caller's pre-call store. A visible write in
+    // any helper can redirect the wait. A bool is not a CUDA status code.
+    if (result.changesHandle || definition->getReturnType()->isBooleanType()) {
+      result.ordering.reset();
+      result.through.reset();
+    }
     result.copies = !copies.empty();
     bool agree = !copies.empty();
     auto withoutCount = [](cudalifetime::Model m) {
@@ -2820,8 +2889,8 @@ bool AsyncLifetimeChecker::evalCall(const CallEvent &call, CheckerContext &c) co
     auto failed = s->assume(result, true);
     if (failed) {
       failed = failed->BindExpr(call.getOriginExpr(), c.getStackFrame(), result);
-      if (resultIsUsed(call.getOriginExpr(), c.getASTContext()) || name(call) == "cudaEventQuery" ||
-          name(call) == "cudaStreamQuery" || effect == Effect::EventElapsed)
+      if (resultIsUsed(call.getOriginExpr(), c.getASTContext()) || completionQuery(name(call)) ||
+          effect == Effect::EventElapsed)
         c.addTransition(failed);
       else {
         ++cudalifetime::info().cudaFailurePathsSkipped;

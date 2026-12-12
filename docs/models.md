@@ -135,10 +135,21 @@ conservative evaluation; `assumptions` in the coverage report lists it as
 A record (`event_record`), stream wait (`stream_wait_event`) or host wait
 (`sync_event`) must occur on every path returning normally. The generator
 skips an event if it sees multiple event operations or other modeled work
-in the same body. A single query cannot prove completion. As with runtime
-models, the effect assumes success, with zero indicating success for a
-wrapper that returns a CUDA status. The checker cannot infer an arbitrary
+in the same body. As with runtime models, the effect assumes success,
+with zero indicating success for a wrapper that returns a CUDA status.
+The generator skips ordering effects for wrappers returning `bool` and
+for bodies with pointer assignments, including assignments in visible
+helpers. A helper can replace the handle before the wait, while a summary
+would read its old value from the caller. This conservative check can also
+reject unrelated pointer writes. The checker cannot infer an arbitrary
 wrapper's failure policy or mutation through an opaque callee.
+
+A single stream or event query cannot prove completion. For queries made
+directly or through a function parameter, the generator checks the branch
+taken on `cudaErrorNotReady`. Every normal return from that branch must
+pass the query again. A loop with an early exit on timeout fails this
+check. See [the cross-TU cases](../tests/native/ordering_cross_tu.cpp) and
+[the polling callback](../tests/native/interruptible_wait.cpp).
 
 For `module->ready.mark(module->local)` where `mark` records its `raw`
 field, the relevant part of the generated model is
