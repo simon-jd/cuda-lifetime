@@ -38,3 +38,17 @@ void replace_in_callback(Module *module) {
   replace();
   cudaEventSynchronize(module->ready.raw);
 }
+
+// The static callee has a body, but an override need not wait at all.
+struct Fence {
+  virtual void wait(cudaStream_t stream) { cudaStreamSynchronize(stream); }
+  virtual void finish(Module *module) { cudaEventSynchronize(module->ready.raw); }
+};
+void complete(Fence &fence, cudaStream_t stream) { fence.wait(stream); }
+void complete_event(Fence &fence, Module *module) { fence.finish(module); }
+
+// Reading local at the call site would enqueue the copy on the old stream.
+void download(Module *module, void *host, void *device, cudaStream_t stream) {
+  module->local = stream;
+  cudaMemcpyAsync(host, device, 4, 2, module->local);
+}

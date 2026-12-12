@@ -266,6 +266,10 @@ public:
     return nullptr;
   }
 };
+static bool isVirtualMethod(const FunctionDecl *fd) {
+  const auto *method = dyn_cast<CXXMethodDecl>(fd);
+  return method && method->isVirtual();
+}
 class AsyncLifetimeChecker
     : public Checker<check::PreCall, check::PostCall, eval::Call, check::Location, check::Bind,
                      check::PostStmt<CUDAKernelCallExpr>, check::EndFunction, check::PointerEscape, check::EndAnalysis,
@@ -1110,6 +1114,8 @@ public:
     if (entry.done)
       return entry;
     entry.done = true; // a recursive call sees an empty summary
+    if (isVirtualMethod(fd))
+      return entry;
     const FunctionDecl *definition = fd->getDefinition();
     if (!definition || !definition->hasBody() || definition->isDependentContext())
       return entry;
@@ -1147,6 +1153,12 @@ public:
         if (int param = calleeParameter(call, definition);
             param >= 0 && !result.through && !neverReturns(definition) && alwaysReached(definition, call, &retries))
           result.through = Through{static_cast<unsigned>(param), forwardsAll(call), retries};
+        continue;
+      }
+      // getDirectCallee names the static declaration. An override can
+      // skip the wait or replace a handle used later in this wrapper.
+      if (isVirtualMethod(callee)) {
+        result.changesHandle = true;
         continue;
       }
       // A callee that never returns (an error handler that synchronizes, then
@@ -1287,9 +1299,14 @@ public:
     }
     if (result.events == 1 && !result.otherWork && !result.through && event)
       result.ordering = event;
-    // Operands refer to the caller's pre-call store. A visible write in
-    // any helper can redirect the wait. A bool is not a CUDA status code.
-    if (result.changesHandle || definition->getReturnType()->isBooleanType()) {
+    // Both copies and waits read operands from the caller's pre-call
+    // store. Propagate the risk of a changed handle instead of an effect.
+    if (result.changesHandle) {
+      entry.changesHandle = true;
+      return entry;
+    }
+    // A bool is not a CUDA status code.
+    if (definition->getReturnType()->isBooleanType()) {
       result.ordering.reset();
       result.through.reset();
     }
@@ -3004,12 +3021,11 @@ std::string cudalifetime::forwardingTarget(const FunctionDecl *decl, Model &oper
   if (!call || isa<CXXOperatorCallExpr, CUDAKernelCallExpr>(call))
     return {};
   const auto *callee = call->getDirectCallee();
-  if (!callee || !callee->isExternallyVisible() || callee->hasBody() || isCudaApi(callee) || hasModel(callee))
+  if (!callee || isVirtualMethod(decl) || isVirtualMethod(callee) || !callee->isExternallyVisible() ||
+      callee->hasBody() || isCudaApi(callee) || hasModel(callee))
     return {};
   Model input;
   if (const auto *method = dyn_cast<CXXMethodDecl>(callee); method && !method->isStatic()) {
-    if (method->isVirtual())
-      return {};
     input.receiver.insert("this");
     if (!AsyncLifetimeChecker::forwardHandle(operands, "this", input, call, decl))
       return {};
