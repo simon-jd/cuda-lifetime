@@ -199,15 +199,19 @@ value, so a copy on `stream.value()` never matched a wait on the same view.
 **Cost.** Summaries are flow-insensitive "may" claims: a copy on any path
 counts, so a helper that copies only on some paths makes every call look
 pending. A body that synchronizes anything gets no copy summary, and one whose
-paths copy different parameters gets none either. Besides copies, only a
-stream, device or event synchronization on every path that returns is
-summarized, not frees or event records, and a summary carries no memory
-kind: it creates a pending operation only when the caller knows the operand
-is host memory. A wait through a function pointer is resolved only when the
+paths copy different parameters gets none either. A summary carries no
+memory kind. A wait through a function pointer is resolved only when the
 pointer is a parameter that the caller sets to a modeled query or
-synchronization. Which helper units to summarize must be named (`summarize`
-in `corpus/real-bugs/commands.json`); the whole-project scans do not run a
-summary pass.
+synchronization. Ordering summaries require an operation on every returning
+path. An event record or wait describes a single capture or dependency.
+An indexed event array or a choice between recording and waiting based on
+an argument is outside this representation.
+
+The original fixed-bug commands name helper units explicitly. With
+[`analyze --project-summaries`](models.md#generated-summaries), an extra
+parse of each TU finds effects and simple forwarding calls. The driver
+links the latter to events by Clang symbol identifier before exploring the
+callers. This preserves field paths without importing any function body.
 
 ## Spending the node budget where CUDA state can change
 

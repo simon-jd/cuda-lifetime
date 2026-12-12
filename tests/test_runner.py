@@ -76,6 +76,62 @@ class RunnerProtocolTests(unittest.TestCase):
     def run_analyze(self, native=None, **kwargs):
         return analyze(self.compdb, self.out, self.coverage, native or str(self.root / "absent-native"), **kwargs)
 
+    def project_native(self, behavior):
+        native = Path(self.fake_native("compdb-source"))
+        source = native.read_text()
+        script = """
+args = sys.argv[1:]
+if '--summarize' in args:
+    entry = json.loads((pathlib.Path(args[args.index('-p')+1]) / 'compile_commands.json').read_text())[0]
+    path = entry['file']
+    assert path == args[args.index('-p')+2]
+    assert not (pathlib.Path(args[args.index('--model')+1]) / 'generated.json').exists()
+    if behavior == 'fail':
+        sys.exit(7)
+    if behavior == 'timeout':
+        time.sleep(5)
+    data = {'schemaVersion': 1, 'generatedFrom': path, 'definitions': ['helper'],
+            'models': [{'function': 'helper', 'usr': 'test-identifier', 'effect': 'sync_device'}]}
+    if behavior == 'conflict' and path.endswith('other.cpp'):
+        data['models'] = []
+    if behavior == 'wrong-source':
+        data['generatedFrom'] = 'other.cpp'
+    pathlib.Path(args[args.index('--summarize')+1]).write_text(json.dumps(data))
+    sys.exit(0)
+model = pathlib.Path(args[args.index('--model')+1])
+assert (model / 'generated.json').is_file()
+assert json.loads((model / 'base-0.json').read_text()) == []
+"""
+        native.write_text(source.replace("args = sys.argv[1:]", f"behavior = {behavior!r}\n" + script))
+        return str(native)
+
+    def test_project_omits_conflicting_definition_without_an_effect(self):
+        entries = json.loads(self.compdb.read_text())
+        entries.append({**entries[0], "file": "other.cpp", "arguments": ["clang++", "-c", "other.cpp"]})
+        self.compdb.write_text(json.dumps(entries))
+        models = self.root / "models"
+        models.mkdir()
+        (models / "base.json").write_text("[]")
+        cov = self.run_analyze(self.project_native("conflict"), model=models, project_summaries=True)
+        self.assertEqual(cov["tus"]["parsed"], 2)
+        self.assertEqual(cov["projectSummaries"]["conflicts"], ["helper"])
+        self.assertEqual(cov["projectSummaries"]["loaded"], 0)
+        self.assertFalse(cov["complete"])
+
+    def test_first_pass_failures_preserve_second_pass_and_mark_incomplete(self):
+        models = self.root / "models"
+        models.mkdir()
+        (models / "original.json").write_text("[]")
+        for behavior, reason in (("fail", "summary-failed"), ("timeout", "summary-timeout"),
+                                 ("wrong-source", "invalid-summary-output")):
+            with self.subTest(behavior=behavior):
+                cov = self.run_analyze(self.project_native(behavior), model=models,
+                                       project_summaries=True, timeout=1)
+                self.assertEqual(cov["tus"]["parsed"], 1)
+                self.assertFalse(cov["complete"])
+                self.assertEqual(cov["coverageUnknown"][0]["reason"], reason)
+                self.assertEqual(cov["projectSummaries"]["loaded"], 0)
+
     def test_missing_native_reports_file_failure(self):
         cov = self.run_analyze()
         self.assertFalse(cov["complete"])

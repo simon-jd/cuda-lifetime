@@ -110,16 +110,16 @@ merely to suppress a warning.
 ## Generated summaries
 
 `cuda-lifetime-native FILE --summarize OUT.json -- FLAGS` parses one
-translation unit and writes, in this format, a summary for each externally
-visible function it defines whose body queues a copy on its own parameters.
+translation unit and writes models for externally visible functions defined
+in the main file. Each represents a single copy or ordering effect.
 The summary is composed from the AST: CUDA calls, loaded models (pass
 `--model` to build on summaries of other TUs) and the bodies of other
 functions in the TU, following a parameter through casts, wrapper accessors
-(`stream.value()`), its address and array elements. It is a "may" summary:
-a copy on any path counts. A body that synchronizes anything, or whose copies
-forward different parameters, gets none; a call that never returns (declared
-`noreturn`, or every path throws) is ignored, since its effects never precede
-the caller's code. Functions already modeled, and names defined more than
+(`stream.value()`), its address and array elements. Copies are "may"
+summaries. A copy on any path counts. A body that synchronizes anything
+or whose copies forward different parameters gets no copy summary.
+A call that never returns (declared `noreturn`, or every path throws) is
+ignored, since its effects never precede the caller's code. Functions already modeled, and names defined more than
 once in the TU (overloads), are left out. Each entry carries
 `"generated": true`, the definition's file and line as its `doc`, and is
 recorded as a user assumption like any other model.
@@ -129,3 +129,58 @@ container class in a header, or a call over an inlining limit) is summarized
 the same way at the call, and the summary is applied after CSA's
 conservative evaluation; `assumptions` in the coverage report lists it as
 `generated summary: NAME`.
+
+### Event operands
+
+A record (`event_record`), stream wait (`stream_wait_event`) or host wait
+(`sync_event`) must occur on every path returning normally. The generator
+skips an event if it sees multiple event operations or other modeled work
+in the same body. A single query cannot prove completion. As with runtime
+models, the effect assumes success, with zero indicating success for a
+wrapper that returns a CUDA status. The checker cannot infer an arbitrary
+wrapper's failure policy or mutation through an opaque callee.
+
+For `module->ready.mark(module->local)` where `mark` records its `raw`
+field, the relevant part of the generated model is
+
+```json
+{
+  "effect": "event_record",
+  "args": {"event": 0, "stream": 0},
+  "members": {"event": ["ready", "raw"], "stream": ["local"]}
+}
+```
+
+A root may also be a key in `receiver`. The checker reads the fields from
+the caller's store, so the same handle used directly and via a wrapper can
+match. Equal field names on separate objects do not establish identity.
+Missing definitions, inaccessible bindings or missing handles cannot
+establish a wait. Unresolved event operands appear in `unmodeledCudaCalls`.
+Only named fields are supported. In particular, a runtime array subscript
+is outside the path format.
+
+### Project pass
+
+```sh
+./cuda-lifetime analyze --project-summaries --compdb build-clang \
+  --model models --sarif out.sarif --coverage coverage.json
+```
+
+Use one compilation database per project and configuration. The first
+pass parses each command in isolation with the supplied models. It records
+definitions, generated effects and standalone forwarding calls. The driver
+merges unambiguous definitions and follows simple single-call wrappers of
+event operations across files by Clang symbol identifier (USR), composing
+their field paths. A caller can precede its helpers in the database. The
+second pass analyzes each TU using this same merged directory. A generated
+model applies only to the matching declaration when its body is unavailable.
+Existing hand-written models take precedence.
+
+The per-TU timeout applies separately to each pass. `projectSummaries` in
+coverage identifies the merged directory under the run's logs, the status
+of each first-pass command, conflicts and the number of generated models
+loaded. Summary failures and timeouts leave coverage incomplete even when
+the second pass succeeds. Independently analyzing a wait helper may also
+leave its incoming event history unknown. See
+[the three-TU example](../tests/native/project_events.cpp) and
+[the member identity cases](../tests/native/event_cross_tu.cpp).

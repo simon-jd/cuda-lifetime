@@ -133,8 +133,10 @@ Warnings are shown by default; `--errors-only` hides them.
   `models/` has the faiss and RMM ones used below.
 - **Helpers in other translation units.** `cuda-lifetime-native --summarize`
   writes such models from a helper's own TU: the copy a function's body
-  queues on its parameters, or the synchronization every path through it
-  performs, composed through the calls it makes. Bodies CSA declines to
+  queues on its parameters, or an ordering operation every returning path
+  performs. The optional `analyze --project-summaries` pass finds helpers in
+  the compilation database, including event records and waits on members of
+  an argument or the receiver. Bodies CSA declines to
   inline in the analyzed TU (container methods) get the same summary at the
   call. A helper that polls a function its caller passes (RAFT's
   interruptible wait hands it `cudaStreamQuery`) is summarized as calling
@@ -314,9 +316,9 @@ results above.
 
 - One host thread, one device and one translation unit at a time; no driver
   API (`cu*`), no device-code analysis, no CUDA Graph contents. Other
-  translation units are seen only through generated summaries of the helper
-  TUs named for a run (copies and synchronizations only, not frees or
-  event records); the whole-project scans below use none.
+  translation units can supply [generated summaries](docs/models.md#generated-summaries)
+  of copies, synchronizations and event operations. Each summary carries
+  one effect. The archived 0.6.0 whole-project scans used none.
 - CSA explores bounded paths: loops and large functions exhaust budgets
   (reported per function), and calls it does not inline lose their effects.
   Accesses on a branch that can only throw are not checked, and the deleter

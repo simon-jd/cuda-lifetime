@@ -22,6 +22,8 @@ def main(argv=None):
     an = sub.add_parser("analyze")
     an.add_argument("--compdb", required=True)
     an.add_argument("--model", default="models")
+    an.add_argument("--project-summaries", action="store_true",
+                    help="summarize every TU before analysis and load the project's unambiguous effects")
     an.add_argument("--sarif", required=True)
     an.add_argument("--coverage")
     an.add_argument("--native", default="build/cuda-lifetime-native")
@@ -54,7 +56,8 @@ def main(argv=None):
                             for entry in report["entries"]) else 2
         from tool.runner import analyze
         coverage = analyze(args.compdb, args.sarif, args.coverage, args.native,
-                           args.model, args.max_nodes, args.timeout, not args.errors_only)
+                           args.model, args.max_nodes, args.timeout, not args.errors_only,
+                           project_summaries=args.project_summaries)
         print(json.dumps(coverage["summary"], ensure_ascii=False))
         return 0 if coverage["complete"] else 2
     except (ValueError, OSError, json.JSONDecodeError) as exc:

@@ -14,6 +14,10 @@ class CheckerRegistry;
 namespace cudalifetime {
 struct Model {
   std::string function, effect;
+  // Generated models also check the declaration's Clang symbol identifier.
+  std::string usr;
+  // A handle read through named fields of an argument or the receiver.
+  std::map<std::string, std::vector<std::string>> members;
   std::map<std::string, unsigned> args;
   // Fixed argument values, such as the copy kind of a wrapper that always
   // passes cudaMemcpyDefault.
@@ -68,6 +72,8 @@ struct AnalysisInfo {
   bool perThread = false;
 };
 AnalysisInfo &info();
+std::string symbolID(const clang::FunctionDecl *decl);
+bool hasModel(const clang::FunctionDecl *decl);
 bool loadModels(const std::string &directory, std::string &error);
 // A CUDA Runtime or Driver API function: a free function named cu... declared
 // in one of the toolkit's API headers (by file name, so a stub header with the
@@ -76,9 +82,12 @@ bool isCudaApi(const clang::FunctionDecl *decl);
 // Includes built-in effects, even with local API declarations.
 bool hasCallEffect(const clang::FunctionDecl *decl);
 // The copy a function's body queues on its own parameters, or failing that
-// the synchronization it performs on every path, derived from its AST
+// the ordering operation it performs on every normal path, derived from its AST
 // through the calls it makes (CUDA calls, models, other bodies).
 bool summarize(const clang::FunctionDecl *decl, Model &out);
+// A single call into another TU. Map each forwarded parameter (or "this")
+// to a root and field path so a project pass can compose an event effect.
+std::string forwardingTarget(const clang::FunctionDecl *decl, Model &operands);
 void registerChecker(clang::ento::CheckerRegistry &registry);
 } // namespace cudalifetime
 #endif

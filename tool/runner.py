@@ -1,4 +1,5 @@
 """Per-TU isolation, native SARIF preservation, and explicit coverage failures."""
+from collections import Counter
 import copy
 import hashlib
 import json
@@ -110,8 +111,111 @@ def enrich_sarif(document, default_stream, include_contract):
     return runs, suppressed
 
 
+def compose_events(models, forwarders):
+    """Propagate an event through standalone wrapper calls without parsing again."""
+    events = {m["usr"]: m for m in models if m["effect"] in ("event_record", "stream_wait_event", "sync_event")}
+    pending = {}
+    for wrapper in forwarders:
+        pending.setdefault(wrapper["target"], []).append(wrapper)
+    work = list(events.values())
+    while work:
+        effect = work.pop()
+        for wrapper in pending.pop(effect["usr"], []):
+            operands = {key: str(index) for key, index in effect["args"].items()}
+            operands.update({key: "this" for key in effect["receiver"]})
+            if not all(base in wrapper["args"] or base in wrapper["receiver"] for base in operands.values()):
+                continue
+            model = {**effect, "function": wrapper["function"], "usr": wrapper["usr"], "doc": wrapper["doc"],
+                     "args": {}, "receiver": [], "members": {}, "forwardedTo": effect["usr"]}
+            for key, base in operands.items():
+                if base in wrapper["receiver"]:
+                    model["receiver"].append(key)
+                else:
+                    model["args"][key] = wrapper["args"][base]
+                path = wrapper["members"].get(base, []) + effect["members"].get(key, [])
+                if path:
+                    model["members"][key] = path
+            models.append(model)
+            work.append(model)
+
+
+def project_models(commands, exe, model, logs, timeout, coverage):
+    """Run one independent summary pass over the same normalized TU commands.
+
+    Every invocation reads only the supplied models. Merge after the last
+    command so that a different database order cannot change the effects.
+    """
+    root = Path(tempfile.mkdtemp(prefix="project-", dir=logs))
+    merged = root / "models"
+    merged.mkdir()
+    for index, path in enumerate(sorted(Path(model).glob("*.json"))):
+        shutil.copyfile(path, merged / f"base-{index}.json")
+    report = coverage["projectSummaries"] = {"directory": str(merged), "units": [], "conflicts": []}
+    by_name = {}
+    definitions = Counter()
+    forwarders = []
+    for number, key, command in commands:
+        file = command["file"]
+        record = {"index": number, "file": file}
+        report["units"].append(record)
+        out = root / f"{key}.json"
+        log = root / f"{key}.log"
+        try:
+            with tempfile.TemporaryDirectory(prefix="cuda-lifetime-summary-") as td:
+                write_json(Path(td) / "compile_commands.json", [command])
+                cmd = [exe, "-p", td, file, "--model", str(merged), "--summarize", str(out)]
+                with log.open("w") as f:
+                    run = subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT, timeout=timeout, check=False)
+            if run.returncode:
+                record.update(status="summary-failed", returncode=run.returncode)
+            else:
+                result = json.loads(out.read_text())
+                if (result.get("schemaVersion") != 1 or Path(result["generatedFrom"]).resolve() != Path(file)
+                        or not isinstance(result["models"], list) or not isinstance(result["definitions"], list)
+                        or not all(isinstance(name, str) for name in result["definitions"])
+                        or not all(isinstance(item.get("function"), str) and item["function"]
+                                   and isinstance(item.get("usr"), str) and item["usr"] for item in result["models"])):
+                    raise ValueError("invalid project summaries or source mismatch")
+                defined = set(result["definitions"])
+                if any(item["function"] not in defined for item in result["models"]):
+                    raise ValueError("summary without a corresponding definition")
+                for edge in result.get("forwarders", []):
+                    if (edge["function"] not in defined or not isinstance(edge["target"], str)
+                            or not isinstance(edge["usr"], str) or not isinstance(edge["args"], dict)
+                            or not isinstance(edge["members"], dict) or not isinstance(edge["receiver"], list)
+                            or not isinstance(edge["doc"], dict)):
+                        raise ValueError("invalid forwarding call")
+                forwarders.extend(result.get("forwarders", []))
+                record.update(status="summarized", count=len(result["models"]))
+                definitions.update(defined)
+                for item in result["models"]:
+                    by_name.setdefault(item["function"], []).append((file, item))
+        except subprocess.TimeoutExpired:
+            record.update(status="summary-timeout", timeoutSeconds=timeout)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            record.update(status="invalid-summary-output", detail=str(exc))
+        if record["status"] != "summarized":
+            record["log"] = str(log)
+            coverage["coverageUnknown"].append({"file": file, "reason": record["status"], "index": number})
+    models = []
+    for name, candidates in sorted(by_name.items()):
+        file, item = candidates[0]
+        if definitions[name] > 1 or len(candidates) > 1:
+            report["conflicts"].append(name)
+            coverage["coverageUnknown"].append({"file": file, "reason": "ambiguous project summary: " + name})
+        else:
+            models.append(item)
+    compose_events(models, [edge for edge in forwarders if definitions[edge["function"]] == 1])
+    models.sort(key=lambda entry: entry["function"])
+    write_json(merged / "generated.json", {"schemaVersion": 1, "models": models})
+    report["loaded"] = len(models)
+    coverage["assumptions"].remove("single translation unit")
+    coverage["assumptions"].append("per-TU exploration with generated project summaries")
+    return merged
+
+
 def analyze(compdb, sarif, coverage_path=None, native="build/cuda-lifetime-native",
-            model="models", max_nodes=225000, timeout=180, include_contract=True):
+            model="models", max_nodes=225000, timeout=180, include_contract=True, project_summaries=False):
     if max_nodes <= 0 or timeout <= 0:
         raise ValueError("max-nodes and timeout must be positive")
     compdb = Path(compdb).resolve()
@@ -203,6 +307,7 @@ def analyze(compdb, sarif, coverage_path=None, native="build/cuda-lifetime-nativ
     if exe:
         native_hash = hashlib.sha256(Path(exe).read_bytes()).hexdigest()
         coverage["native"] = {"path": exe, "sha256": native_hash}
+    commands = []
     for number, entry in enumerate(entries):
         if (not isinstance(entry, dict) or not isinstance(entry.get("file"), str) or not entry.get("file")
                 or not isinstance(entry.get("directory"), str) or "\0" in entry["file"] or "\0" in entry["directory"]):
@@ -224,14 +329,20 @@ def analyze(compdb, sarif, coverage_path=None, native="build/cuda-lifetime-nativ
         except (KeyError, TypeError, ValueError) as exc:
             fail(file, "invalid-compilation-command", detail=str(exc))
             continue
-        stream = default_stream_mode(args)
         key = f"{number:04d}-" + hashlib.sha256(file.encode()).hexdigest()[:10]
+        command = {**entry, "file": file, "directory": str(directory.resolve()), "arguments": args}
+        commands.append((number, key, command))
+    if project_summaries and commands and Path(model).is_dir():
+        model = project_models(commands, exe, model, logs, timeout, coverage)
+    for number, key, entry in commands:
+        file = entry["file"]
+        stream = default_stream_mode(entry["arguments"])
         started = time.monotonic()
         peak_rss = None
         functions = None
         with tempfile.TemporaryDirectory(prefix="cuda-lifetime-tu-") as td:
             td = Path(td)
-            write_json(td / "compile_commands.json", [{**entry, "file": file, "directory": str(directory.resolve()), "arguments": args}])
+            write_json(td / "compile_commands.json", [entry])
             native_sarif, native_coverage = td / "out.sarif", td / "coverage.json"
             cmd = [exe, "-p", str(td), file, "--sarif", str(native_sarif), "--coverage", str(native_coverage),
                    "--model", str(Path(model).resolve()), "--max-nodes", str(max_nodes)]
@@ -280,7 +391,7 @@ def analyze(compdb, sarif, coverage_path=None, native="build/cuda-lifetime-nativ
             except (OSError, ValueError, TypeError, AttributeError) as exc:
                 fail(file, "invalid-native-output", detail=str(exc))
         coverage["profiles"].append({"file": file, "index": number,
-                                     "inputCommandSha256": hashlib.sha256(json.dumps(entry, sort_keys=True).encode()).hexdigest(),
+                                     "inputCommandSha256": hashlib.sha256(json.dumps(entries[number], sort_keys=True).encode()).hexdigest(),
                                      "seconds": time.monotonic() - started, "peakRssKiB": peak_rss,
                                      "functionsAnalyzed": functions})
     return finish()

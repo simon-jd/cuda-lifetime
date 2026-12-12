@@ -537,13 +537,17 @@ class AsyncLifetimeChecker
   static std::string name(const CallEvent &call) { return declName(dyn_cast_or_null<FunctionDecl>(call.getDecl())); }
   static std::string declName(const FunctionDecl *fd) {
     if (fd) {
-      auto qualified = fd->getQualifiedNameAsString();
-      if (cudalifetime::info().models.count(qualified))
-        return qualified;
+      if (cudalifetime::hasModel(fd))
+        return fd->getQualifiedNameAsString();
       auto n = fd->getNameAsString();
       for (const char *suffix : {"_ptsz", "_ptds"})
         if (n.size() > 5 && n.compare(n.size() - 5, 5, suffix) == 0)
           n.resize(n.size() - 5);
+      // Do not fall back to a generated global function of the same
+      // spelling when this declaration did not match its USR.
+      const auto &models = cudalifetime::info().models;
+      if (auto it = models.find(n); it != models.end() && !it->second.usr.empty())
+        return {};
       return n;
     }
     return {};
@@ -715,7 +719,11 @@ public:
   };
   struct Summary {
     bool done = false, synchronizes = false, copies = false;
-    std::optional<cudalifetime::Model> copy, sync;
+    // The external format describes one effect. Do not lift a single
+    // event out of a sequence of operations in a wrapper.
+    unsigned events = 0;
+    bool otherWork = false;
+    std::optional<cudalifetime::Model> copy, ordering;
     std::optional<Through> through;
   };
   // The parameter of fd that a call's callee expression reads, when the call
@@ -854,6 +862,70 @@ public:
     }
     return out;
   }
+  // Compose a handle read in a callee with the expression supplying
+  // its base here. For example, p->ready.mark(s) calling a method that
+  // records this->raw becomes argument p, path ["ready", "raw"].
+  static bool forwardHandle(cudalifetime::Model &out, const std::string &key, const cudalifetime::Model &in,
+                            const CallExpr *call, const FunctionDecl *definition) {
+    if (auto it = in.constants.find(key); it != in.constants.end()) {
+      if (key != "stream")
+        return false;
+      out.constants[key] = it->second;
+      return true;
+    }
+    const Expr *expr = nullptr;
+    if (in.receiver.count(key)) {
+      if (auto *member = dyn_cast<CXXMemberCallExpr>(call))
+        expr = member->getImplicitObjectArgument();
+    } else if (auto it = in.args.find(key); it != in.args.end() && it->second < call->getNumArgs()) {
+      expr = call->getArg(it->second);
+    }
+    if (!expr || in.elements.count(key))
+      return false;
+    if (key == "stream" && !in.members.count(key) &&
+        expr->isNullPointerConstant(definition->getASTContext(), Expr::NPC_NeverValueDependent)) {
+      out.constants[key] = 0;
+      return true;
+    }
+    std::vector<std::string> path;
+    if (auto it = in.members.find(key); it != in.members.end())
+      path = it->second;
+    while (true) {
+      expr = expr->IgnoreParenImpCasts();
+      if (auto *field = dyn_cast<MemberExpr>(expr)) {
+        const auto *decl = dyn_cast<FieldDecl>(field->getMemberDecl());
+        if (!decl || !decl->getIdentifier() || decl->isBitField() || decl->getParent()->isUnion())
+          return false;
+        path.insert(path.begin(), decl->getNameAsString());
+        expr = field->getBase();
+      } else if (auto *unary = dyn_cast<UnaryOperator>(expr);
+                 unary && ((!path.empty() && unary->getOpcode() == UO_AddrOf) ||
+                           (unary->getOpcode() == UO_Deref && expr->getType()->isRecordType()))) {
+        expr = unary->getSubExpr();
+      } else if (auto *accessor = dyn_cast<CXXMemberCallExpr>(expr);
+                 accessor && !accessor->getNumArgs() && accessor->getImplicitObjectArgument() &&
+                 handleRecord(accessor->getImplicitObjectArgument()->getType())) {
+        expr = accessor->getImplicitObjectArgument();
+      } else
+        break;
+    }
+    if (!path.empty())
+      out.members[key] = path;
+    if (isa<CXXThisExpr>(expr) && (!path.empty() || key == "this")) {
+      out.receiver.insert(key);
+      return true;
+    }
+    Forwarded f = forwarded(expr, definition, true);
+    if (f.param >= 0 && f.level == 0)
+      out.args[key] = static_cast<unsigned>(f.param);
+    else if (f.receiver)
+      out.receiver.insert(key);
+    else if (f.constant && key == "stream" && path.empty())
+      out.constants[key] = f.value;
+    else
+      return false;
+    return true;
+  }
   static bool mayReturn(const Stmt *statement) {
     struct Returns : RecursiveASTVisitor<Returns> {
       bool found = false;
@@ -986,6 +1058,12 @@ public:
       return entry;
     struct Calls : RecursiveASTVisitor<Calls> {
       std::vector<const CallExpr *> calls;
+      bool changesHandle = false;
+      bool VisitBinaryOperator(BinaryOperator *op) {
+        if (op->isAssignmentOp() && op->getLHS()->getType()->isPointerType())
+          changesHandle = true;
+        return true;
+      }
       bool VisitCallExpr(CallExpr *call) {
         calls.push_back(call);
         return true;
@@ -996,6 +1074,7 @@ public:
     Summary result;
     result.done = true;
     std::vector<cudalifetime::Model> copies;
+    std::optional<cudalifetime::Model> event;
     auto forwardsAll = [&](const CallExpr *call) {
       std::vector<Forwarded> args;
       for (const Expr *argument : call->arguments())
@@ -1018,10 +1097,14 @@ public:
       if (m.effect.empty() && !cudalifetime::isCudaApi(callee)) {
         const Summary &inner = summaryOf(callee);
         result.synchronizes |= inner.synchronizes;
+        result.otherWork |= inner.otherWork;
+        // An exported event will be counted below at this call.
+        if (!inner.ordering)
+          result.events += inner.events;
         if (inner.copy)
           m = *inner.copy;
-        else if (inner.sync)
-          m = *inner.sync;
+        else if (inner.ordering)
+          m = *inner.ordering;
         else if (inner.through && inner.through->callee < call->getNumArgs()) {
           const Expr *passed = call->getArg(inner.through->callee);
           if (const FunctionDecl *target = referencedFunction(passed)) {
@@ -1048,36 +1131,27 @@ public:
       if (e == Effect::SyncStream || e == Effect::SyncDevice || e == Effect::SyncEvent || e == Effect::EventElapsed ||
           e == Effect::Copy)
         result.synchronizes = true;
-      // A synchronization on every path through the body (a "must" claim,
-      // unlike copies) makes a summary of its own.
-      if ((e == Effect::SyncStream || e == Effect::SyncDevice || e == Effect::SyncEvent) && !result.sync &&
-          !neverReturns(definition) && alwaysReached(definition, call)) {
-        cudalifetime::Model sync;
-        sync.function = definition->getQualifiedNameAsString();
-        sync.effect = m.effect;
-        sync.assumption = true;
-        Forwarded f;
-        if (e != Effect::SyncDevice) {
-          const std::string key = e == Effect::SyncEvent ? "event" : "stream";
-          if (auto constant = m.constants.find(key); constant != m.constants.end()) {
-            f.constant = true;
-            f.value = constant->second;
-          } else if (m.receiver.count(key)) {
-            if (const auto *member = dyn_cast<CXXMemberCallExpr>(call); member && member->getImplicitObjectArgument())
-              f = forwarded(member->getImplicitObjectArgument(), definition, true);
-          } else if (auto it = m.args.find(key); it != m.args.end() && it->second < call->getNumArgs())
-            f = forwarded(call->getArg(it->second), definition, true);
-          if (f.param >= 0 && f.level == 0)
-            sync.args[key] = static_cast<unsigned>(f.param);
-          else if (f.receiver)
-            sync.receiver.insert(key);
-          else if (f.constant && e == Effect::SyncStream)
-            sync.constants[key] = f.value;
+      // Only an unconditional record or wait can establish an ordering
+      // edge. A single query may return NotReady without waiting.
+      const bool isEvent = e == Effect::EventRecord || e == Effect::StreamWaitEvent || e == Effect::SyncEvent;
+      if (isEvent)
+        ++result.events;
+      else if ((e != Effect::None && e != Effect::Observe && e != Effect::AddressOnly) ||
+               isa<CUDAKernelCallExpr>(call))
+        result.otherWork = true;
+      if ((isEvent || e == Effect::SyncStream || e == Effect::SyncDevice) && !result.ordering &&
+          declName(callee) != "cudaEventQuery" && !neverReturns(definition) && alwaysReached(definition, call)) {
+        cudalifetime::Model op;
+        op.function = definition->getQualifiedNameAsString();
+        op.effect = m.effect;
+        op.assumption = true;
+        if ((!isEvent || forwardHandle(op, "event", m, call, definition)) &&
+            (e == Effect::SyncDevice || e == Effect::SyncEvent || forwardHandle(op, "stream", m, call, definition))) {
+          if (isEvent)
+            event = op;
           else
-            f = Forwarded();
+            result.ordering = op;
         }
-        if (e == Effect::SyncDevice || f.valid())
-          result.sync = sync;
       }
       if (e != Effect::EnqueueCopy)
         continue;
@@ -1087,6 +1161,10 @@ public:
       copy.assumption = true;
       bool forwardsBuffer = false, forwardsStream = false;
       for (const char *key : {"dst", "src", "size", "kind", "stream", "count"}) {
+        if (std::string(key) == "stream" && !m.elements.count(key)) {
+          forwardsStream = forwardHandle(copy, key, m, call, definition);
+          continue;
+        }
         Forwarded f;
         if (auto constant = m.constants.find(key); constant != m.constants.end()) {
           f.constant = true;
@@ -1126,6 +1204,9 @@ public:
       if (forwardsBuffer && forwardsStream)
         copies.push_back(copy);
     }
+    if (result.events == 1 && !result.otherWork && !result.through && !visitor.changesHandle && event &&
+        !definition->getReturnType()->isBooleanType())
+      result.ordering = event;
     result.copies = !copies.empty();
     bool agree = !copies.empty();
     auto withoutCount = [](cudalifetime::Model m) {
@@ -1135,7 +1216,8 @@ public:
     };
     for (const auto &copy : copies) {
       auto a = withoutCount(copy), b = withoutCount(copies[0]);
-      agree &= a.args == b.args && a.constants == b.constants && a.elements == b.elements && a.receiver == b.receiver;
+      agree &= a.args == b.args && a.constants == b.constants && a.elements == b.elements && a.receiver == b.receiver &&
+               a.members == b.members;
     }
     if (agree && !result.synchronizes) {
       result.copy = copies[0];
@@ -1159,6 +1241,46 @@ public:
       return v->getValue()->getSExtValue();
     return -1;
   }
+  // Read the caller's actual fields. Use the binding from the original
+  // store for a by-value aggregate, and the current store for a pointer or
+  // reference. A member name alone never identifies a handle.
+  static SVal memberHandle(ProgramStateRef s, SVal value, QualType type, const cudalifetime::Model &m,
+                           const std::string &key) {
+    auto it = m.members.find(key);
+    if (it == m.members.end())
+      return handle(s, value, type);
+    auto &manager = s->getStateManager();
+    for (const std::string &name : it->second) {
+      type = type.getNonReferenceType();
+      if (type->isPointerType())
+        type = type->getPointeeType();
+      const auto *record = type->getAsRecordDecl();
+      if (!record || !(record = record->getDefinition()) || record->isUnion())
+        return UnknownVal();
+      const FieldDecl *field = nullptr;
+      for (const auto *candidate : record->fields())
+        if (candidate->getIdentifier() && candidate->getName() == name) {
+          field = candidate;
+          break;
+        }
+      if (!field || field->isBitField() || field->getType()->isReferenceType())
+        return UnknownVal();
+      type = field->getType();
+      if (auto lazy = value.getAs<nonloc::LazyCompoundVal>()) {
+        auto *region = manager.getRegionManager().getFieldRegion(field, lazy->getRegion());
+        value = manager.getStoreManager().getBinding(lazy->getStore(), loc::MemRegionVal(region), type);
+      } else if (value.getAsRegion()) {
+        // Match ExprEngine's field lvalue, including element zero of a
+        // symbolic pointee. A bare FieldRegion would name another symbol.
+        auto location = s->getLValue(field, value).getAs<Loc>();
+        if (!location)
+          return UnknownVal();
+        value = s->getSVal(*location, type);
+      } else
+        return UnknownVal();
+    }
+    return handle(s, value, type);
+  }
   static SVal arg(ProgramStateRef s, const CallEvent &call, const cudalifetime::Model &m, const char *key) {
     auto &manager = s->getStateManager();
     if (auto constant = m.constants.find(key); constant != m.constants.end())
@@ -1170,7 +1292,7 @@ public:
       if (!method)
         return UnknownVal();
       SVal object = instance->getCXXThisVal();
-      return handle(s, object, method->getThisType()->getPointeeType());
+      return memberHandle(s, object, method->getThisType()->getPointeeType(), m, key);
     }
     auto it = m.args.find(key);
     if (it == m.args.end() || it->second >= call.getNumArgs())
@@ -1193,8 +1315,14 @@ public:
         return UnknownVal();
       return s->getSVal(pointee, type->getPointeeType());
     }
-    if ((k == "stream" || k == "event") && call.getArgExpr(it->second))
-      value = handle(s, value, call.getArgExpr(it->second)->getType());
+    if ((k == "stream" || k == "event") && call.getArgExpr(it->second)) {
+      QualType type = call.getArgExpr(it->second)->getType();
+      if (const auto *fd = dyn_cast_or_null<FunctionDecl>(call.getDecl());
+          fd && it->second < fd->getNumParams() && fd->getParamDecl(it->second)->getType()->isReferenceType() &&
+          type->isPointerType() && value.getAsRegion())
+        value = s->getSVal(value.getAsRegion(), type);
+      value = memberHandle(s, value, type, m, k);
+    }
     return value;
   }
   // A stream or event passed as a wrapper object (rmm::cuda_stream_view,
@@ -1321,7 +1449,7 @@ public:
       bool VisitCallExpr(CallExpr *call) {
         if (const auto *callee = call->getDirectCallee())
           found |= cudalifetime::isCudaApi(callee) ||
-                   cudalifetime::info().models.count(callee->getQualifiedNameAsString());
+                   cudalifetime::hasModel(callee);
         return !found;
       }
       bool VisitCUDAKernelCallExpr(CUDAKernelCallExpr *) {
@@ -1359,7 +1487,7 @@ public:
       bool visit(const FunctionDecl *callee) {
         if (!callee)
           return true;
-        found |= cudalifetime::isCudaApi(callee) || cudalifetime::info().models.count(callee->getQualifiedNameAsString()) ||
+        found |= cudalifetime::isCudaApi(callee) || cudalifetime::hasModel(callee) ||
                  reachesCuda(callee, depth + 1);
         return !found;
       }
@@ -1565,8 +1693,8 @@ public:
     if (conservative)
       if (const auto *fd = dyn_cast_or_null<FunctionDecl>(call.getDecl()))
         if (fd->hasBody() && !cudalifetime::isCudaApi(fd))
-          if (const auto &summary = summaryOf(fd); summary.copy || summary.sync) {
-            const auto &applied = summary.copy ? *summary.copy : *summary.sync;
+          if (const auto &summary = summaryOf(fd); summary.copy || summary.ordering) {
+            const auto &applied = summary.copy ? *summary.copy : *summary.ordering;
             cudalifetime::info().assumedModels.insert("generated summary: " + applied.function);
             applyCall(call, c, s, &applied);
             return;
@@ -1960,7 +2088,15 @@ void AsyncLifetimeChecker::applyCall(const CallEvent &call, CheckerContext &c, P
   const cudalifetime::Model m = given ? *given : model(n);
   const Effect e = effectOf(m.effect);
   const Stream stream = streamIdentity(s, arg(s, call, m, "stream"));
-  if (m.args.count("stream") && stream == 0)
+  if (e == Effect::EventRecord || e == Effect::StreamWaitEvent || e == Effect::SyncEvent) {
+    // Unknown handles must not match one another through identity zero.
+    if (!eventIdentity(s, arg(s, call, m, "event")) || (e != Effect::SyncEvent && !stream)) {
+      ++cudalifetime::info().unmodeled[n + ":unknown-event-operand"];
+      c.addTransition(s);
+      return;
+    }
+  }
+  if ((m.args.count("stream") || m.receiver.count("stream")) && stream == 0)
     ++cudalifetime::info().unmodeled[n + ":unknown-stream"];
   const Site site{call, c, m, n, stream, base(arg(s, call, m, "ptr"))};
   if (e == Effect::None) {
@@ -2767,10 +2903,38 @@ void AsyncLifetimeChecker::checkEndFunction(const ReturnStmt *, CheckerContext &
 } // namespace
 bool cudalifetime::summarize(const FunctionDecl *decl, Model &out) {
   const auto &summary = AsyncLifetimeChecker::summaryOf(decl);
-  if (!summary.copy && !summary.sync)
+  if (!summary.copy && !summary.ordering)
     return false;
-  out = summary.copy ? *summary.copy : *summary.sync;
+  out = summary.copy ? *summary.copy : *summary.ordering;
   return true;
+}
+std::string cudalifetime::forwardingTarget(const FunctionDecl *decl, Model &operands) {
+  // A direct, standalone call is unconditional and there are no other
+  // statements that could overwrite an operand or reorder a capture.
+  const auto *body = dyn_cast_or_null<CompoundStmt>(decl->getBody());
+  if (!body || body->size() != 1 || !decl->getReturnType()->isVoidType())
+    return {};
+  const auto *call = dyn_cast<CallExpr>(*body->body_begin());
+  if (!call || isa<CXXOperatorCallExpr, CUDAKernelCallExpr>(call))
+    return {};
+  const auto *callee = call->getDirectCallee();
+  if (!callee || !callee->isExternallyVisible() || callee->hasBody() || isCudaApi(callee) || hasModel(callee))
+    return {};
+  Model input;
+  if (const auto *method = dyn_cast<CXXMethodDecl>(callee); method && !method->isStatic()) {
+    if (method->isVirtual())
+      return {};
+    input.receiver.insert("this");
+    if (!AsyncLifetimeChecker::forwardHandle(operands, "this", input, call, decl))
+      return {};
+  }
+  for (unsigned i = 0; i < call->getNumArgs(); ++i) {
+    const auto key = std::to_string(i);
+    input.args[key] = i;
+    if (!AsyncLifetimeChecker::forwardHandle(operands, key, input, call, decl))
+      return {};
+  }
+  return symbolID(callee);
 }
 bool cudalifetime::hasCallEffect(const FunctionDecl *decl) {
   return AsyncLifetimeChecker::hasCallEffect(decl);

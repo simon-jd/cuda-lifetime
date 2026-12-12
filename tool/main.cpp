@@ -34,14 +34,14 @@ namespace {
 llvm::cl::OptionCategory category("cuda-lifetime-native options");
 llvm::cl::opt<std::string> sarif("sarif", llvm::cl::desc("CSA SARIF output file"), llvm::cl::cat(category));
 llvm::cl::opt<std::string> coverage("coverage", llvm::cl::desc("Coverage JSON output file"), llvm::cl::cat(category));
-llvm::cl::opt<std::string> summarizeTo("summarize", llvm::cl::desc("Write the copy summaries of this TU's function definitions as a model file instead of analyzing it"), llvm::cl::init(""), llvm::cl::cat(category));
+llvm::cl::opt<std::string> summarizeTo("summarize", llvm::cl::desc("Write the copy and ordering summaries of this TU's function definitions as a model file instead of analyzing it"), llvm::cl::init(""), llvm::cl::cat(category));
 llvm::cl::opt<std::string> models("model", llvm::cl::desc("Directory containing model JSON files"), llvm::cl::init(""), llvm::cl::cat(category));
 llvm::cl::opt<unsigned> maxNodes("max-nodes", llvm::cl::desc("Maximum exploded nodes per top-level function"), llvm::cl::init(225000), llvm::cl::cat(category));
 llvm::cl::opt<bool> nodeProfile("node-profile", llvm::cl::desc("Record where each top-level function's exploded-graph nodes are (by function, direct callee and line) in the coverage file"), llvm::cl::cat(category));
 llvm::cl::opt<bool> includeContract("include-contract", llvm::cl::desc("Retain contract diagnostics (filtering is performed by the Python frontend)"), llvm::cl::cat(category));
 llvm::cl::opt<std::string> resourceDir("resource-dir", llvm::cl::desc("Clang builtin headers directory; defaults to the matching build SDK"), llvm::cl::init(CUDA_LIFETIME_CLANG_RESOURCE_DIR), llvm::cl::cat(category));
 unsigned parsed = 0;
-bool skippedNoCuda = false;
+bool skippedNoCuda = false, summaryFailed = false;
 std::set<std::string> unsupportedRoots;
 // Collect reverse edges during the existing TU scan. Propagate after the
 // traversal: seeing a back edge before the CUDA call in a recursive group
@@ -83,7 +83,7 @@ public:
   void inspect(const FunctionDecl *decl) {
     if (!decl) return;
     std::string qualified = decl->getQualifiedNameAsString();
-    if (cudalifetime::isCudaApi(decl) || cudalifetime::info().models.count(qualified)) { cudaUse(); return; }
+    if (cudalifetime::isCudaApi(decl) || cudalifetime::hasModel(decl)) { cudaUse(); return; }
     const auto *key = decl->getCanonicalDecl();
     if (policy && current) policy->callers[key].push_back(current);
     if (!visited.insert(key).second) return;
@@ -212,13 +212,18 @@ public:
   }
 };
 // Summaries for other translation units: every function defined in the main
-// file whose body queues a copy on its parameters (cudalifetime::summarize),
+// file with a copy or ordering effect (cudalifetime::summarize),
 // written in the model format. Names defined more than once (overloads) are
 // left out, since models are looked up by qualified name.
 class Summaries : public ASTConsumer, public RecursiveASTVisitor<Summaries> {
   SourceManager *sources = nullptr;
   std::map<std::string, unsigned> definitions;
-  std::map<std::string, std::pair<cudalifetime::Model, unsigned>> found;
+  struct Entry {
+    cudalifetime::Model model;
+    unsigned line;
+    std::string target;
+  };
+  std::map<std::string, Entry> found;
 public:
   bool VisitFunctionDecl(FunctionDecl *decl) {
     if (!decl->doesThisDeclarationHaveABody() || decl->isDependentContext() || !decl->getIdentifier() || !decl->isExternallyVisible()) return true;
@@ -227,34 +232,65 @@ public:
     if (cudalifetime::info().models.count(qualified)) return true;
     ++definitions[qualified];
     cudalifetime::Model model;
-    if (cudalifetime::summarize(decl, model))
-      found[qualified] = {model, sources->getExpansionLineNumber(decl->getLocation())};
+    std::string target;
+    if (!cudalifetime::summarize(decl, model)) {
+      target = cudalifetime::forwardingTarget(decl, model);
+      if (target.empty()) return true;
+    }
+    model.usr = cudalifetime::symbolID(decl);
+    if (!model.usr.empty())
+      found[qualified] = {model, sources->getExpansionLineNumber(decl->getLocation()), target};
     return true;
   }
   void HandleTranslationUnit(ASTContext &ctx) override {
+    if (ctx.getDiagnostics().hasErrorOccurred()) return;
     sources = &ctx.getSourceManager();
     TraverseDecl(ctx.getTranslationUnitDecl());
     llvm::SmallString<256> path(sources->getFileEntryRefForID(sources->getMainFileID())->getName());
     llvm::sys::fs::make_absolute(path);
-    llvm::json::Array models;
+    llvm::json::Array models, defined, forwarders;
+    for (const auto &[name, count] : definitions)
+      defined.push_back(name);
     for (const auto &[name, entry] : found) {
       if (definitions[name] != 1) continue;
-      llvm::json::Object args, constants;
-      for (const auto &[key, index] : entry.first.args) args[key] = index;
-      for (const auto &[key, value] : entry.first.constants) constants[key] = value;
+      llvm::json::Object args, constants, members;
+      for (const auto &[key, path] : entry.model.members) {
+        llvm::json::Array steps;
+        for (const auto &step : path) steps.push_back(step);
+        members[key] = std::move(steps);
+      }
+      for (const auto &[key, index] : entry.model.args) args[key] = index;
+      for (const auto &[key, value] : entry.model.constants) constants[key] = value;
       llvm::json::Array elements;
-      for (const auto &key : entry.first.elements) elements.push_back(key);
+      for (const auto &key : entry.model.elements) elements.push_back(key);
       llvm::json::Array receiver;
-      for (const auto &key : entry.first.receiver) receiver.push_back(key);
-      models.push_back(llvm::json::Object{{"function", name}, {"aliases", llvm::json::Array{}}, {"effect", entry.first.effect},
-          {"args", std::move(args)}, {"constants", std::move(constants)}, {"elements", std::move(elements)}, {"receiver", std::move(receiver)}, {"assumption", true}, {"generated", true},
-          {"rationale", entry.first.effect == "enqueue_copy" ? "Generated from the function body: every copy it queues, through the calls it makes, forwards these parameters; it calls no synchronization." : "Generated from the function body: every path that returns normally passes this synchronization."},
-          {"doc", llvm::json::Object{{"url", "file://" + path.str().str()}, {"anchor", "L" + std::to_string(entry.second)}, {"cudaVersion", "13.2.2"}}}});
+      for (const auto &key : entry.model.receiver) receiver.push_back(key);
+      llvm::json::Object record{
+          {"function", name}, {"usr", entry.model.usr}, {"members", std::move(members)},
+          {"args", std::move(args)}, {"receiver", std::move(receiver)},
+          {"doc", llvm::json::Object{{"url", "file://" + path.str().str()},
+                                     {"anchor", "L" + std::to_string(entry.line)}, {"cudaVersion", "13.2.2"}}}};
+      if (!entry.target.empty()) {
+        record["target"] = entry.target;
+        forwarders.push_back(std::move(record));
+        continue;
+      }
+      record["generated"] = true;
+      record["assumption"] = true;
+      record["aliases"] = llvm::json::Array{};
+      record["effect"] = entry.model.effect;
+      record["constants"] = std::move(constants);
+      record["elements"] = std::move(elements);
+      record["rationale"] = entry.model.effect == "enqueue_copy"
+          ? "Generated from the function body: its copies forward these parameters without synchronization."
+          : "Generated from the function body: every path that returns normally passes this ordering operation.";
+      models.push_back(std::move(record));
     }
     std::error_code ec;
     llvm::raw_fd_ostream out(summarizeTo, ec);
-    if (ec) { llvm::errs() << "Cannot write summaries: " << ec.message() << "\n"; return; }
-    out << llvm::formatv("{0:2}", llvm::json::Value(llvm::json::Object{{"schemaVersion", 1}, {"generatedFrom", path.str().str()}, {"models", std::move(models)}})) << "\n";
+    if (ec) { summaryFailed = true; llvm::errs() << "Cannot write summaries: " << ec.message() << "\n"; return; }
+    out << llvm::formatv("{0:2}", llvm::json::Value(llvm::json::Object{{"schemaVersion", 1}, {"generatedFrom", path.str().str()},
+        {"definitions", std::move(defined)}, {"forwarders", std::move(forwarders)}, {"models", std::move(models)}})) << "\n";
   }
 };
 class SummaryAction : public ASTFrontendAction {
@@ -313,7 +349,7 @@ int main(int argc, const char **argv) {
   tool.setDiagnosticConsumer(&diagnostics);
   if (!summarizeTo.empty()) {
     int status = tool.run(newFrontendActionFactory<SummaryAction>().get());
-    return diagnostics.sawError ? 1 : status;
+    return diagnostics.sawError || summaryFailed ? 1 : status;
   }
   auto start = std::chrono::steady_clock::now();
   int status = tool.run(newFrontendActionFactory<Action>().get());

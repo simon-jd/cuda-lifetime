@@ -52,3 +52,16 @@ roots once per TU and count its exhausted flag once. Aggregate by summing
 numerators and denominators before division. A coverage loss alone is
 not evidence of improvement. Compare the sets of detected development
 positives and report changes in fallback count alongside budget rates.
+
+### Project summaries in the candidate
+
+For each scan project separately, run the candidate's first pass on that
+project's compilation commands with its shipped models. Use the resulting
+merged directory for its paired analysis pass. The base keeps its shipped
+models. Keep the first-pass status for every input, including failures
+and timeouts (180 s per invocation), and disclose conflicts and loaded
+model counts. The first pass does no path exploration and contributes no
+roots to the budget denominator. The comparison measures the combined
+changes. Fixed-bug commands retain their specified helper sets. Do not
+substitute the [development probe](event-summaries.md) or its header
+overlay for the original GROMACS commands.

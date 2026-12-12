@@ -1,4 +1,7 @@
 #include "checker/AsyncLifetime.h"
+#include "clang/AST/Decl.h"
+#include "clang/UnifiedSymbolResolution/USRGeneration.h"
+#include "llvm/ADT/SmallString.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/JSON.h"
 #include "llvm/Support/MemoryBuffer.h"
@@ -10,6 +13,21 @@ namespace cudalifetime {
 AnalysisInfo &info() {
   static AnalysisInfo value;
   return value;
+}
+std::string symbolID(const clang::FunctionDecl *decl) {
+  llvm::SmallString<128> usr;
+  if (clang::index::generateUSRForDecl(decl, usr))
+    return {};
+  return usr.str().str();
+}
+bool hasModel(const clang::FunctionDecl *decl) {
+  auto it = info().models.find(decl->getQualifiedNameAsString());
+  if (it == info().models.end())
+    return false;
+  // A project pass also sees the TU that provided the model. Let CSA
+  // inspect that body, and never substitute another overload's effect.
+  return it->second.usr.empty() || (!decl->hasBody() && decl->isExternallyVisible() &&
+                                    it->second.usr == symbolID(decl));
 }
 static bool loadEntry(const llvm::json::Value &entry, std::string &error) {
   const auto *obj = entry.getAsObject();
@@ -41,6 +59,14 @@ static bool loadEntry(const llvm::json::Value &entry, std::string &error) {
   Model m;
   m.function = function->str();
   m.effect = effect->str();
+  if (obj->get("usr")) {
+    auto usr = obj->getString("usr");
+    if (!usr || usr->empty()) {
+      error = "model usr must be a nonempty string";
+      return false;
+    }
+    m.usr = usr->str();
+  }
   m.assumption = true; // Every external summary is a disclosed user assumption.
   static const std::map<std::string, std::set<std::string>> required = {{"enqueue_copy", {"stream"}},
                                                                         {"launch", {"stream"}},
@@ -126,6 +152,30 @@ static bool loadEntry(const llvm::json::Value &entry, std::string &error) {
         return false;
       }
       m.receiver.insert(key->str());
+    }
+  }
+  if (obj->get("members")) {
+    const auto *members = obj->getObject("members");
+    if (!members) {
+      error = "model members must be an object";
+      return false;
+    }
+    for (const auto &item : *members) {
+      const std::string key = item.first.str();
+      const auto *path = item.second.getAsArray();
+      if ((key != "stream" && key != "event") || (!m.args.count(key) && !m.receiver.count(key)) ||
+          m.elements.count(key) || m.constants.count(key) || !path || path->empty()) {
+        error = "model members must select fields of a stream or event operand: " + m.function;
+        return false;
+      }
+      for (const auto &step : *path) {
+        auto field = step.getAsString();
+        if (!field || field->empty()) {
+          error = "model member name must be a nonempty string: " + m.function;
+          return false;
+        }
+        m.members[key].push_back(field->str());
+      }
     }
   }
   for (const auto &key : required.at(m.effect))
