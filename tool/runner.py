@@ -336,7 +336,11 @@ def analyze(compdb, sarif, coverage_path=None, native="build/cuda-lifetime-nativ
         model = project_models(commands, exe, model, logs, timeout, coverage)
     for number, key, entry in commands:
         file = entry["file"]
-        stream = default_stream_mode(entry["arguments"])
+        args = entry["arguments"]
+        stream = default_stream_mode(args)
+        # Track the command occurrence even when parsing fails or times out.
+        relaxed = any(flag == "-include" and Path(value).name == "cuda_lifetime_relaxed_device.h"
+                      for flag, value in zip(args, args[1:]))
         started = time.monotonic()
         peak_rss = None
         functions = None
@@ -357,6 +361,7 @@ def analyze(compdb, sarif, coverage_path=None, native="build/cuda-lifetime-nativ
                 else:
                     cov = json.loads(native_coverage.read_text())
                     validate_native_coverage(cov, file)
+                    relaxed = relaxed or cov.get("relaxedDevice", False)
                     peak_rss = cov.get("peakRssKiB")
                     functions = cov.get("functionsAnalyzed")
                     native_mode = cov.get("defaultStreamMode", stream)
@@ -394,4 +399,6 @@ def analyze(compdb, sarif, coverage_path=None, native="build/cuda-lifetime-nativ
                                      "inputCommandSha256": hashlib.sha256(json.dumps(entries[number], sort_keys=True).encode()).hexdigest(),
                                      "seconds": time.monotonic() - started, "peakRssKiB": peak_rss,
                                      "functionsAnalyzed": functions})
+        if relaxed:
+            coverage["profiles"][-1]["relaxedDevice"] = True
     return finish()

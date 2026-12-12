@@ -41,7 +41,7 @@ llvm::cl::opt<bool> nodeProfile("node-profile", llvm::cl::desc("Record where eac
 llvm::cl::opt<bool> includeContract("include-contract", llvm::cl::desc("Retain contract diagnostics (filtering is performed by the Python frontend)"), llvm::cl::cat(category));
 llvm::cl::opt<std::string> resourceDir("resource-dir", llvm::cl::desc("Clang builtin headers directory; defaults to the matching build SDK"), llvm::cl::init(CUDA_LIFETIME_CLANG_RESOURCE_DIR), llvm::cl::cat(category));
 unsigned parsed = 0;
-bool skippedNoCuda = false, summaryFailed = false;
+bool skippedNoCuda = false, summaryFailed = false, relaxedDevice = false;
 std::set<std::string> unsupportedRoots;
 // Collect reverse edges during the existing TU scan. Propagate after the
 // traversal: seeing a back edge before the CUDA call in a recursive group
@@ -327,6 +327,7 @@ class Action : public ASTFrontendAction {
     ASTFrontendAction::ExecuteAction();
   }
   void EndSourceFileAction() override {
+    relaxedDevice = getCompilerInstance().getPreprocessor().isMacroDefined("CUDA_LIFETIME_RELAXED_DEVICE");
     if (!getCompilerInstance().getDiagnostics().hasErrorOccurred()) ++parsed;
   }
 };
@@ -398,6 +399,8 @@ int main(int argc, const char **argv) {
   struct rusage usage{};
   getrusage(RUSAGE_SELF, &usage);
   llvm::json::Array assumptions{"single host thread", "single device", "CUDA calls with discarded return values are assumed successful; explicitly checked failure paths are explored"};
+  if (relaxedDevice)
+    assumptions.push_back("relaxed CUDA host parse: __device__ widened to host and device, floating-point min/max host declarations with the CUDA wrapper");
   for (const auto &model : cudalifetime::info().assumedModels) assumptions.push_back("user model: " + model);
   llvm::json::Object result{
       {"schemaVersion",1}, {"llvmVersion",CUDA_LIFETIME_LLVM_VERSION},
@@ -421,6 +424,7 @@ int main(int argc, const char **argv) {
       {"defaultStreamMode",cudalifetime::info().perThread ? "per-thread" : "legacy"},
       {"seconds",seconds}, {"peakRssKiB",static_cast<int64_t>(usage.ru_maxrss)}, {"assumptions",std::move(assumptions)}};
   std::error_code ec;
+  if (relaxedDevice) result["relaxedDevice"] = true;
   llvm::raw_fd_ostream out(coverage, ec);
   if (ec) { llvm::errs() << "Cannot write coverage: " << ec.message() << "\n"; return 2; }
   out << llvm::formatv("{0:2}", llvm::json::Value(std::move(result))) << "\n";

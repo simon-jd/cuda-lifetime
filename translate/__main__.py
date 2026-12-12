@@ -17,6 +17,8 @@ def main(argv=None):
     translate.add_argument('--clang', default='clang++')
     translate.add_argument('--gcc-toolchain', help='GCC installation prefix used for host standard-library headers')
     translate.add_argument('--compatibility-profile', help='Explicit compatibility template; automatically resolves current input identities')
+    translate.add_argument('--relaxed-device', action='store_true',
+                           help='treat __device__ as host and device for CUDA host analysis only')
     macros = sub.add_parser('macros', help='compare real preprocessor macro sets')
     macros.add_argument('--compdb', required=True, help='translated directory or translation-report.json')
     macros.add_argument('--out')
@@ -25,7 +27,8 @@ def main(argv=None):
     try:
         if args.command == 'translate':
             report = translate_compdb(args.compdb, args.out, args.cuda_path, args.clang, args.gcc_toolchain,
-                                      compatibility_profile=args.compatibility_profile)
+                                      compatibility_profile=args.compatibility_profile,
+                                      relaxed_device=args.relaxed_device)
             status = 2 if report['summary']['translationUnknown'] else 0
         else:
             report = macro_diff_compdb(args.compdb, args.out, args.timeout)

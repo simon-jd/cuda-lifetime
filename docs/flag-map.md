@@ -26,7 +26,34 @@ two-file output below remain unchanged. Profile translation uses a new/empty
 output directory and records original, derived reference and Clang commands
 separately; its fixed compiler discovery queries are explicit opt-in behavior.
 
-Python API:
+### Optional relaxed CUDA host parsing
+
+Both translate commands accept `--relaxed-device`. The Python equivalent
+is `relaxed_device=True` on `translate_entry` or `translate_compdb`.
+Enable it only for a database of CUDA commands that need this approximation.
+Host C and C++ entries keep their original mapping. The nvcc option
+`--expt-relaxed-constexpr` alone never enables it.
+
+Clang can reject host calls to an explicitly `__device__` constexpr function.
+The translator places a [forced include](../translate/cuda_lifetime_relaxed_device.h)
+before project includes, after Clang's implicit CUDA runtime wrapper.
+It expands subsequent uses of `__device__` to both host and device attributes.
+With the wrapper, it loads `<new>` first to preserve separate allocation
+operators and declares host overloads for floating-point `min` and `max`.
+An explicit compatibility profile pins this header in the resolved lock.
+Only the Clang command gets the include. Keep the header in place while
+using the translated database.
+
+The translation entry and corresponding `coverage.json` entry in `profiles`
+carry `relaxedDevice: true`, including failed analysis attempts. Native
+coverage also records the marker and an assumption propagated to SARIF.
+Check the parse status and coverage gaps separately. This option broadens
+non-constexpr functions too, can change overload resolution and can make
+device-only bodies visible to the host analyzer. Use it only for analysis.
+It provides no guarantee of nvcc equivalence, and it cannot repair misplaced
+attributes in declarations.
+
+### Python API
 
 ```python
 from translate import translate_compdb, macro_diff_compdb

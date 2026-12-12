@@ -214,6 +214,25 @@ class ProfileTests(unittest.TestCase):
         self.foreign_header = None; self.dependency_failure = True
         self.assertEqual(macro_diff_compdb(self.root / 'out')['entries'][0]['profileHeaderEvidence']['status'], 'unverified')
 
+    def test_relaxed_device_header_is_pinned_only_on_the_clang_side(self):
+        self.database.write_text(json.dumps([self.entry(), self.entry(host=True)]))
+        for main, dest in [(product_main, 'product'), (standalone_main, 'standalone')]:
+            output = self.root / dest
+            with contextlib.redirect_stdout(io.StringIO()):
+                status = main(['translate', '--compdb', str(self.database), '--out', str(output),
+                               '--clang', str(self.bin / 'clang++'), '--compatibility-profile', str(self.template),
+                               '--relaxed-device'])
+            self.assertEqual(status, 0)
+            cuda, host = json.loads((output / 'translation-report.json').read_text())['entries']
+            header = cuda['translatedArguments'][2]
+            self.assertTrue(cuda['relaxedDevice'])
+            self.assertNotIn(header, cuda['referenceArguments'])
+            self.assertNotIn(header, host['translatedArguments'])
+            lock = json.loads((output / 'compatibility-resolved.json').read_text())
+            self.assertTrue(lock['settings']['relaxedDevice'])
+            self.assertEqual(lock['inputFiles'][header], compat.file_identity(header))
+            macro_diff_compdb(output)
+
     def test_both_cli_translate_flags_and_legacy_no_subprocess(self):
         self.database.write_text(json.dumps([self.entry()]))
         for main, out in [(product_main, 'public'), (standalone_main, 'standalone')]:

@@ -14,3 +14,6 @@ cuda-lifetime = "tool.cli:main"
 
 [tool.setuptools]
 packages = ["tool", "translate", "eval"]
+
+[tool.setuptools.package-data]
+translate = ["cuda_lifetime_relaxed_device.h"]

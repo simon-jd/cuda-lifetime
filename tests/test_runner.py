@@ -132,6 +132,16 @@ assert json.loads((model / 'base-0.json').read_text()) == []
                 self.assertEqual(cov["coverageUnknown"][0]["reason"], reason)
                 self.assertEqual(cov["projectSummaries"]["loaded"], 0)
 
+    def test_failed_relaxed_command_is_marked_by_occurrence(self):
+        strict, = json.loads(self.compdb.read_text())
+        args = strict["arguments"]
+        relaxed = {**strict, "arguments": [args[0], "-include", "cuda_lifetime_relaxed_device.h", *args[1:]]}
+        self.compdb.write_text(json.dumps([strict, relaxed]))
+        cov = self.run_analyze(self.fake_native("failure"))
+        self.assertEqual(cov["summary"]["failed"], 2)
+        self.assertNotIn("relaxedDevice", cov["profiles"][0])
+        self.assertTrue(cov["profiles"][1]["relaxedDevice"])
+
     def test_missing_native_reports_file_failure(self):
         cov = self.run_analyze()
         self.assertFalse(cov["complete"])

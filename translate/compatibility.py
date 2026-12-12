@@ -367,14 +367,18 @@ def guard_macro_outputs(lock, translation, report_path, destination):
             output_nodes.add(node)
 
 
-def translate_with_profile(source, entries, output, template, *, cuda_path, clang, gcc_toolchain):
-    from .compdb import translate_entry
+def translate_with_profile(source, entries, output, template, *, cuda_path, clang, gcc_toolchain,
+                           relaxed_device=False):
+    from .compdb import RELAXED_DEVICE_HEADER, translate_entry
     destination = Path(output).resolve()
     check(not destination.exists() or (destination.is_dir() and not any(destination.iterdir())),
           'compatibility translation requires a new or empty output directory')
     prepared = PreparedProfile(template, source, entries, clang, destination)
     prepared.lock['settings'] = {'clang': str(clang), 'cudaPath': str(Path(cuda_path).resolve()) if cuda_path else None,
                                  'gccToolchain': str(Path(gcc_toolchain).resolve()) if gcc_toolchain else None}
+    if relaxed_device:
+        prepared.lock['settings']['relaxedDevice'] = True
+        prepared.pin(RELAXED_DEVICE_HEADER)
     commands, references, reports = [], [], []
     for index, original in enumerate(entries):
         context = prepared.entries[index]
@@ -385,7 +389,8 @@ def translate_with_profile(source, entries, output, template, *, cuda_path, clan
             if isinstance(original.get('output'), str):
                 candidate['output'] = original['output']
         translated, report = translate_entry(candidate, cuda_path=cuda_path, clang=clang,
-                                            base_directory=source.parent, gcc_toolchain=gcc_toolchain)
+                                            base_directory=source.parent, gcc_toolchain=gcc_toolchain,
+                                            relaxed_device=relaxed_device)
         report.update(index=index, originalEntrySha256=json_digest(original),
                       compatibility={'profile': prepared.lock['profile'], 'headerIdentity': 'not-run'})
         if 'error' in context:

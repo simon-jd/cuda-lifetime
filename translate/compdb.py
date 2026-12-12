@@ -13,6 +13,9 @@ import shlex
 from pathlib import Path
 
 
+RELAXED_DEVICE_HEADER = Path(__file__).resolve().with_name('cuda_lifetime_relaxed_device.h')
+
+
 class TranslationError(ValueError):
     """Invalid compilation database or unsupported command syntax."""
 
@@ -180,7 +183,8 @@ _ALIASES = {'--define-macro': '-D', '--undefine-macro': '-U', '--include-path': 
             '-O': '-O', '--language': '-x', '--x': '-x'}
 
 
-def translate_entry(entry, *, cuda_path=None, clang='clang++', base_directory=None, gcc_toolchain=None):
+def translate_entry(entry, *, cuda_path=None, clang='clang++', base_directory=None, gcc_toolchain=None,
+                    relaxed_device=False):
     """Return (translated_entry_or_None, evidence_record) for one database entry."""
     report = {'file': entry.get('file') if isinstance(entry, dict) else None,
               'status': 'translation-unknown', 'mapped': [], 'dropped': [], 'unknown': [],
@@ -379,6 +383,14 @@ def translate_entry(entry, *, cuda_path=None, clang='clang++', base_directory=No
                 result[1:1] = ['-x', 'cuda']
             if '--cuda-host-only' not in result:
                 result.append('--cuda-host-only')
+            if relaxed_device:
+                # Apply after Clang's implicit CUDA wrapper but before project -includes.
+                include = ['-include', str(RELAXED_DEVICE_HEADER)]
+                result[1:1] = include
+                report['relaxedDevice'] = True
+                record('mapped', '--relaxed-device',
+                       'allow host calls to __device__ functions, including explicit device constexpr',
+                       include)
             if cuda_path is not None:
                 toolkit = Path(cuda_path).resolve()
                 result.append('--cuda-path=' + str(toolkit))
@@ -427,7 +439,8 @@ def load_compdb(compdb):
     return path.resolve(), data
 
 
-def translate_compdb(compdb, out, cuda_path=None, clang='clang++', gcc_toolchain=None, *, compatibility_profile=None):
+def translate_compdb(compdb, out, cuda_path=None, clang='clang++', gcc_toolchain=None, *,
+                     compatibility_profile=None, relaxed_device=False):
     """Write accepted commands and a complete report, returning the report dict.
 
     Invalid databases raise TranslationError. Invalid or unknown entries remain
@@ -437,13 +450,15 @@ def translate_compdb(compdb, out, cuda_path=None, clang='clang++', gcc_toolchain
     if compatibility_profile is not None:
         from .compatibility import translate_with_profile
         return translate_with_profile(source, entries, out, compatibility_profile,
-                                      cuda_path=cuda_path, clang=clang, gcc_toolchain=gcc_toolchain)
+                                      cuda_path=cuda_path, clang=clang, gcc_toolchain=gcc_toolchain,
+                                      relaxed_device=relaxed_device)
     destination = Path(out)
     destination.mkdir(parents=True, exist_ok=True)
     commands, reports = [], []
     for index, entry in enumerate(entries):
         translated, report = translate_entry(entry, cuda_path=cuda_path, clang=clang,
-                                            base_directory=source.parent, gcc_toolchain=gcc_toolchain)
+                                            base_directory=source.parent, gcc_toolchain=gcc_toolchain,
+                                            relaxed_device=relaxed_device)
         report['index'] = index
         reports.append(report)
         if translated is not None:

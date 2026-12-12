@@ -325,6 +325,8 @@ def main():
     parser.add_argument("--timeout", type=float, default=900)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--only", action="append", default=[], help="analyze only this case (repeatable)")
+    parser.add_argument("--relaxed-device", action="store_true",
+                        help="use the translator's relaxed device header on the selected CUDA case TUs")
     parser.add_argument("--node-profile", action="store_true",
                         help="record where the costliest functions' exploded-graph nodes are")
     parser.add_argument("--max-nodes", type=int, help="the analyzer's node budget per top-level function (default its own)")
@@ -357,10 +359,15 @@ def main():
                 models, helpers = summarize(args.native, command.get("summarize", []), names, temp, prefix, args.timeout) \
                     if command.get("summarize") and args.tool == "cuda-lifetime" else (None, [])
                 flags = [*expand(CUDA if command["language"] == "cuda" else ["-x", command["language"]], names), *prefix]
+                relaxed = args.relaxed_device and command["language"] == "cuda"
+                if relaxed:
+                    flags[:0] = ["-include", str(ROOT / "translate/cuda_lifetime_relaxed_device.h")]
                 record = analyze(args.native, tree / source, flags, args.timeout, models, args.node_profile,
                                  args.max_nodes) \
                     if args.tool == "cuda-lifetime" \
                     else baseline(args.tool, executable, tree / source, flags, args.timeout)
+            if relaxed:
+                record["relaxedDevice"] = True
             if helpers:
                 record["summaries"] = helpers
             if pinned:

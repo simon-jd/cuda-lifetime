@@ -155,6 +155,24 @@ class TranslationTests(unittest.TestCase):
         _, report = self.translated(self.entry())
         self.assertTrue(any('constexpr' in assumption for assumption in report['assumptions']))
 
+    def test_relaxed_device_is_opt_in_and_applies_only_to_cuda(self):
+        entry = self.entry('--expt-relaxed-constexpr', '-include', 'config.h')
+        args, strict = self.translated(entry)
+        self.assertNotIn('relaxedDevice', strict)
+        self.assertEqual(args.count('-include'), 1)
+        command, report = translate_entry(entry, relaxed_device=True)
+        self.assertTrue(report['relaxedDevice'])
+        include, path = command['arguments'][1:3]
+        self.assertEqual(include, '-include')
+        self.assertTrue(Path(path).is_absolute() and Path(path).is_file())
+        self.assertEqual(command['arguments'][3:], args[1:])
+        self.assertEqual(report['originalArguments'], entry['arguments'])
+        for host in (self.entry('-x', 'c++'), self.entry(file='plain.cpp')):
+            self.assertEqual(translate_entry(host, relaxed_device=True), translate_entry(host))
+        command, unknown = translate_entry(self.entry('--unsupported'), relaxed_device=True)
+        self.assertIsNone(command)
+        self.assertEqual(unknown['status'], 'translation-unknown')
+
     def test_default_stream_reaches_cc1(self):
         args, report = self.translated(self.entry('--default-stream=per-thread', '--default-stream=legacy'))
         index = args.index('-fgpu-default-stream=per-thread')

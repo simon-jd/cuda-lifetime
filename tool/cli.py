@@ -15,6 +15,8 @@ def main(argv=None):
     tr.add_argument("--clang", default="clang++")
     tr.add_argument("--gcc-toolchain", help="Preserve the nvcc host compiler's GCC header/toolchain prefix")
     tr.add_argument("--compatibility-profile", help="Explicit header profile template; creates a resolved input/tool/header lock")
+    tr.add_argument("--relaxed-device", action="store_true",
+                    help="treat __device__ as host and device for CUDA host analysis only")
     ma = sub.add_parser("macros")
     ma.add_argument("--compdb", required=True)
     ma.add_argument("--out", required=True)
@@ -44,7 +46,8 @@ def main(argv=None):
         if args.command == "translate":
             from translate import translate_compdb
             report = translate_compdb(args.compdb, args.out, args.cuda_path, args.clang,
-                                     gcc_toolchain=args.gcc_toolchain, compatibility_profile=args.compatibility_profile)
+                                     gcc_toolchain=args.gcc_toolchain, compatibility_profile=args.compatibility_profile,
+                                     relaxed_device=args.relaxed_device)
             print(json.dumps(report.get("summary", report), ensure_ascii=False))
             return 0 if not any(x.get("status") == "translation-unknown" for x in report.get("entries", [])) else 2
         if args.command == "macros":

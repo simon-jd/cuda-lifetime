@@ -32,6 +32,16 @@ unanalyzed parent earns no hit. Give the in-scope subset separately.
 Prepare and commit compile commands using syntax checks alone before the
 one final run. No tuning on these six or replacement of failed cases.
 
+### Relaxed device parsing
+
+In the development set only, select `ngp-exposure-gradient-read` with
+`--only` and use [`--relaxed-device`](../../flag-map.md#optional-relaxed-cuda-host-parsing)
+on both revisions. Report the relaxed outcome separately alongside the
+archived strict parse failures. A syntax check earns no hit. Use the regular
+commands for all other cases, including spark-rapids-jni. Leave the
+`operator+` declaration unchanged and retain any parse failure. Neither
+the new six nor the 477 scan entries use relaxed parsing or retry with it.
+
 ## Scan
 
 Use the 477 entries in results/real-projects/timings.csv as the workload
