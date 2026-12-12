@@ -75,3 +75,17 @@ roots to the budget denominator. The comparison measures the combined
 changes. Fixed-bug commands retain their specified helper sets. Do not
 substitute the [development probe](event-summaries.md) or its header
 overlay for the original GROMACS commands.
+
+## Execution and accounting
+
+[Run instructions](RUN.md) give the inputs, checkpoints and export steps.
+Assign one number per compilation command in archived order, starting
+at zero. Even numbers run base first and odd numbers run candidate first.
+Include contract warnings and notes on both sides. Reconcile the list
+of exhausted entries with the native budget records as a multiset.
+Count only parsed invocations in the function totals, including parsed TUs
+with zero roots. Report timeouts, failures, invalid output and missing
+records separately from the measured roots. Tabulate both full and
+matched parsed coverage even if totals coincide. Triage each emitted
+result independently by build, command number and ordinal. Keep the
+counts of unknown coverage records, unmodeled calls and skipped TUs.

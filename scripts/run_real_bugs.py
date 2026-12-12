@@ -124,8 +124,12 @@ def summarize(native, helpers, names, temp, prefix, timeout):
             continue
         out = Path(temp) / f"summary{index}.json"
         language = CUDA if helper["language"] == "cuda" else ["-x", helper["language"]]
-        done = subprocess.run([native, str(source), "--summarize", str(out), "--model", str(models), "--",
-                               *expand(language, names), *prefix], capture_output=True, text=True, timeout=timeout)
+        try:
+            done = subprocess.run([native, str(source), "--summarize", str(out), "--model", str(models), "--",
+                                   *expand(language, names), *prefix], capture_output=True, text=True, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            records.append({**record, "status": "timeout", "timeoutSeconds": timeout})
+            continue
         if done.returncode or not out.exists():
             errors = [line for line in done.stderr.splitlines() if "error:" in line]
             records.append({**record, "status": "not parsed", "errors": errors[:3]})
@@ -225,7 +229,9 @@ def analyze(native, source, flags, timeout, models=None, profile=False, max_node
             record["status"] = f"terminated by signal {-done.returncode}"
         if not parsed:
             return record
-        results = sarif_results(sarif)
+        if not sarif.is_file():
+            return {**record, "parsed": False, "status": "missing SARIF"}
+        results = [d for d in sarif_results(sarif) if d["ruleId"] in ("CL1", "CL2", "CL3", "CL4")]
         record.update(diagnostics=results, functionsAnalyzed=cov.get("functionsAnalyzed"),
                       functionsOverBudget=len(cov.get("budgetExhausted", [])),
                       overBudgetFunctions=sorted(entry.get("function", "") for entry in cov.get("budgetExhausted", [])),
@@ -318,6 +324,8 @@ def main():
     parser.add_argument("--cases", type=Path, default=ROOT / "corpus/real-bugs/cases.json")
     parser.add_argument("--commands", type=Path, default=ROOT / "corpus/real-bugs/commands.json")
     parser.add_argument("--clones", type=Path, required=True)
+    parser.add_argument("--header-root", type=Path, default=ROOT,
+                        help="override {root} for external target headers in the command file")
     parser.add_argument("--native", help="cuda-lifetime-native, required with --tool cuda-lifetime")
     parser.add_argument("--tool", choices=("cuda-lifetime", "csa", "clang-tidy", "syntax"), default="cuda-lifetime")
     parser.add_argument("--clang", default="clang++", help="the clang++ for --tool csa and --tool syntax")
@@ -349,7 +357,7 @@ def main():
         row = {"id": case["id"], "inRuleScope": case["inRuleScope"], "rule": case["rule"]}
         for name, revision in (("buggy", case["parentCommit"]), ("fixed", case["fixCommit"])):
             tree = worktree(args.clones, case["repository"], revision)
-            names = {"tree": str(tree), "root": str(ROOT), "cuda": args.cuda_path, "gcc": args.gcc_toolchain}
+            names = {"tree": str(tree), "root": str(args.header_root.resolve()), "cuda": args.cuda_path, "gcc": args.gcc_toolchain}
             pinned = {}
             for key, spec in command.get("dependencies", {}).items():
                 dep_tree, pinned[key] = dependency(args.clones, spec, args.clones / case["repository"].split("/")[-1], revision, tree)
