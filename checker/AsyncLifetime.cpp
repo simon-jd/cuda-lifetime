@@ -1305,10 +1305,12 @@ public:
       entry.changesHandle = true;
       return entry;
     }
-    // A bool is not a CUDA status code.
+    // The model assumes zero means success. A bool wrapper may instead
+    // return true on success, for copies as well as ordering operations.
     if (definition->getReturnType()->isBooleanType()) {
       result.ordering.reset();
       result.through.reset();
+      copies.clear();
     }
     result.copies = !copies.empty();
     bool agree = !copies.empty();
@@ -2849,10 +2851,20 @@ void AsyncLifetimeChecker::applyPointerAttributes(const CallEvent &call, Checker
   ++cudalifetime::info().modeledCalls;
   const auto *r = base(call.getArgSVal(1));
   const Memory known = memory(s, r, 1);
+  // A symbolic registration length or offset can leave memory() with
+  // only the stack/pageable fallback. Keep the registered path without
+  // treating a query about one address as proof for an entire copy.
+  bool possibleRegistration = false;
+  if (r && (known == Pageable || known == Host || known == Unknown))
+    for (auto entry : s->get<RegisteredExtents>())
+      if (rangeOverlap(s, r, 1, entry.first, entry.second) == 1) {
+        possibleRegistration = true;
+        break;
+      }
   auto &b = c.getSValBuilder();
   auto emit = [&](unsigned tag, Memory k) {
     auto path = s->bindLoc(s->getLValue(type, *out), b.makeIntVal(tag, type->getType()), c.getStackFrame());
-    if (r && (known == Unknown || known == Host) && k != Unknown)
+    if (r && !possibleRegistration && (known == Unknown || known == Host) && k != Unknown)
       path = path->set<Memories>(r, k);
     if (k == Device && device) {
       auto id = b.conjureSymbolVal(call, device->getType(), c.blockCount(), device);
@@ -2867,7 +2879,7 @@ void AsyncLifetimeChecker::applyPointerAttributes(const CallEvent &call, Checker
   // cudaMemoryType in CUDA 13.2. Managed memory has no simple host/device partition.
   if (known == Unknown || known == Host || known == Pageable)
     emit(0, Pageable);
-  if (known == Unknown || known == Host || known == Pinned)
+  if (known == Unknown || known == Host || known == Pinned || possibleRegistration)
     emit(1, Pinned);
   if (known == Unknown || known == Device || known == Ordered)
     emit(2, Device);

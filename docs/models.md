@@ -80,7 +80,10 @@ The built-in `cudaPointerGetAttributes` model uses the CUDA return status
 convention. On success it binds `attributes->type` to the CUDA 13.2 memory
 type and constrains `attributes->device` for device memory. It leaves other
 fields unknown. Managed memory does not imply a unique copy direction here.
-A checked failure gives no new classification and a query never retires work.
+If a registration has a symbolic extent or offset, a possible overlap
+keeps the registered host path open. The query does not establish that a
+later copy fits inside the registered range. A checked failure gives no
+new classification and a query never retires work.
 
 The built-in RAFT model treats `raft::resource::get_cuda_stream(res)` as
 a lookup of the primary stream on that resources object. It constructs a
@@ -154,8 +157,9 @@ A record (`event_record`), stream wait (`stream_wait_event`) or host wait
 skips an event if it sees multiple event operations or other modeled work
 in the same body. As with runtime models, the effect assumes success,
 with zero indicating success for a wrapper that returns a CUDA status.
-The generator skips ordering effects for wrappers returning `bool`. The
-checker cannot infer an arbitrary wrapper's failure policy.
+The generator skips copy and ordering effects for wrappers returning
+`bool`. A wrapper can return true on success, which would invert the
+modeled branches. With no visible body this can hide a pending copy.
 
 A single stream or event query cannot prove completion. For queries made
 directly or through a function parameter, the generator checks the branch

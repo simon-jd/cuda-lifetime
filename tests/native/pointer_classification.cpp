@@ -94,3 +94,16 @@ void query_failure(int *src, void *dst, cudaStream_t stream) {
     *src = 7; // CL1 warning: a checked failure is still reachable
   }
 }
+
+int queried_registration(void *device, cudaStream_t stream, unsigned long bytes) {
+  alignas(4096) int host[2048];
+  if (bytes < 4096 || bytes > sizeof(host) || cudaHostRegister(host, bytes, 0))
+    return 0;
+  cudaPointerAttributes attr{};
+  if (cudaPointerGetAttributes(&attr, host) || attr.type != Host)
+    return 0;
+  cudaMemcpyAsync(host, device, sizeof(int), 2, stream);
+  int value = *host; // CL1 warning: the registration extent is symbolic
+  cudaStreamSynchronize(stream);
+  return value;
+}

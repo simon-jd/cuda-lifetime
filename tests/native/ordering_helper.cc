@@ -52,3 +52,8 @@ void download(Module *module, void *host, void *device, cudaStream_t stream) {
   module->local = stream;
   cudaMemcpyAsync(host, device, 4, 2, module->local);
 }
+
+// True means success here. A zero-success copy model would invert the branches.
+bool try_download(void *host, void *device, cudaStream_t stream) {
+  return cudaMemcpyAsync(host, device, 4, 2, stream) == 0;
+}
