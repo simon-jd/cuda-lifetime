@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 1,
+  "labelledAt": "2026-12-12T18:06:39Z",
+  "labelOrigin": "Public fixes in five projects outside the three development sets. Labels from the commit messages, diffs and parent sources before any analysis.",
+  "matching": "Any CL1-CL4 primary or code-flow location in file on siteLines in the parent. Check removal on diff-mapped lines in the parsed fix.",
+  "cases": [
+    {
+      "id": "ldpc-shifts",
+      "repository": "https://github.com/AlbertoCeresoli/ocudu-dapp-platform",
+      "fixCommit": "be803d03fd060cfaf6d1e352fadd013995a15c85",
+      "parentCommit": "f4adba91b57109477028ed1dbd76225cad0424be",
+      "file": "lib/phy/cuda/src/ldpc_encoder_flexible.cu",
+      "function": "ldpc_encoder_configure",
+      "siteLines": [
+        2613,
+        2614,
+        2627,
+        2628
+      ],
+      "bug": "With a previous encode stream, the async H2D upload reads scaled_shifts on the stack and the function returns without waiting. The fix uses persistent pinned storage and an event before reuse.",
+      "inRuleScope": true,
+      "rule": "CL2"
+    },
+    {
+      "id": "jhq-topk-offset",
+      "repository": "https://github.com/lrlorry/JHQ_GPU",
+      "fixCommit": "607f84b8d61f255703fac217e1645e4c7f963ca8",
+      "parentCommit": "13fce34e5ebd082ffc64cf3eb8d553de00c14289",
+      "file": "hblock_v14/search.cu",
+      "function": "hblock_v14::gpu_merge_topk",
+      "siteLines": [
+        411,
+        441
+      ],
+      "bug": "The last query offset is copied H2D from the by-value argument n_pairs, which dies on return with the copy pending. The fix passes the value to the kernel directly.",
+      "inRuleScope": true,
+      "rule": "CL2"
+    },
+    {
+      "id": "logestix-conversion",
+      "repository": "https://github.com/Alex7MV/logestix",
+      "fixCommit": "eb986ea845ad5d40ef6e7fb70b1b8cd1b9dc35ad",
+      "parentCommit": "465256c023dbd9aea1b728230d608ef1d4dbeea3",
+      "file": "libs/lsxcommon/src/fast_load_internal.h",
+      "function": "lsxcommon::fastload::RunUploadJobs",
+      "siteLines": [
+        414,
+        417,
+        418
+      ],
+      "bug": "A job stages converted weights in h, queues an H2D copy and destroys the vector on leaving the switch arm. The fix keeps the staging bytes alive across jobs until their copies drain.",
+      "inRuleScope": true,
+      "rule": "CL2",
+      "translationUnit": "tests/test_fast_load.cpp"
+    },
+    {
+      "id": "dgpp-prefill-views",
+      "repository": "https://github.com/HawkBearPig/dgpp",
+      "fixCommit": "7259cf9bd66681f4f9cdf487516c0f0e66499d24",
+      "parentCommit": "79f2ef28b2de578a2f1a461dcfb7cbe2ba630fb9",
+      "file": "src/models/glm_moe_layer.cpp",
+      "function": "GlmMoeLayer::enqueue_prefill",
+      "siteLines": [
+        329,
+        332,
+        334
+      ],
+      "bug": "A later eager prefill overwrites the same pinned expert-view table while the earlier H2D upload may still read it. The fix waits for each staging slot's event before reuse.",
+      "inRuleScope": true,
+      "rule": "CL1"
+    },
+    {
+      "id": "ple-history-read",
+      "repository": "https://github.com/localai-org/vllm.cpp",
+      "fixCommit": "5d8208818648b8817f78a6c3238cb0506084c76e",
+      "parentCommit": "f7f1328d22721494b68352b0e35b340af92194a5",
+      "file": "src/vllm/model_executor/models/qwen4_exp_ple_block.cpp",
+      "function": "RunQwen4ExpPleBlock",
+      "siteLines": [
+        423,
+        454
+      ],
+      "bug": "On the device path the backend queues a D2H copy into hist and the host reads it to populate the hash state. The fix synchronizes the queue before that read.",
+      "inRuleScope": true,
+      "rule": "CL1"
+    },
+    {
+      "id": "resident-weight-upcast",
+      "repository": "https://github.com/localai-org/vllm.cpp",
+      "fixCommit": "ac022a088ad2541e7bc890e993998b6131fc2ab0",
+      "parentCommit": "d4702e8ba9cc9073ae276ea230ff0eb2553f04ae",
+      "file": "src/vllm/model_executor/models/qwen3_5.cpp",
+      "function": "ResidentWeightF32",
+      "siteLines": [
+        1373,
+        1377
+      ],
+      "bug": "The non-CPU path uploads the upcast weights through the backend and destroys the local vector f while the H2D copy may still need it. The fix waits in the shared upload helper.",
+      "inRuleScope": true,
+      "rule": "CL2"
+    }
+  ]
+}
