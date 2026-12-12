@@ -33,3 +33,6 @@ results/**/*.html
 !/results/holdout-first/triage.json
 /releases/
 /targets/*/clang*/
+
+# Local output for the paired static scan and fixed-bug runs
+/docs/evidence/fp-budget-xtu/out/

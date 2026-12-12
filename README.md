@@ -8,6 +8,10 @@ Clang Static Analyzer that tracks each stream's pending work along every
 path through host code and reports a SARIF path from the queueing call to
 the conflicting access.
 
+[Follow-up evaluation](docs/evidence/fp-budget-xtu/README.md) compares
+false positives and exhausted functions on the same 477 commands and
+tests recall on six new fixes. The results below describe earlier releases.
+
 **Scope:** host code, one translation unit at a time; LLVM/Clang 23.1.3 and
 CUDA 13.2; 29 fixed bugs from public CUDA projects, two small synthetic
 labelled corpora, and 477 TUs of cuda-samples 13.2, faiss 1.15.1 and RMM 26.10.
