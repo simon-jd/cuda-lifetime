@@ -1117,7 +1117,8 @@ public:
       std::vector<const CallExpr *> calls;
       bool changesHandle = false;
       bool VisitBinaryOperator(BinaryOperator *op) {
-        if (op->isAssignmentOp() && op->getLHS()->getType()->isPointerType())
+        QualType type = op->getLHS()->getType();
+        if (op->isAssignmentOp() && (type->isPointerType() || type->isRecordType()))
           changesHandle = true;
         return true;
       }
@@ -1150,8 +1151,21 @@ public:
       }
       // A callee that never returns (an error handler that synchronizes, then
       // throws) ends its path: what it does is never followed by the caller's code.
-      if (isa<CXXOperatorCallExpr>(call) || neverReturns(callee))
+      if (neverReturns(callee))
         continue;
+      // Assigning a containing object replaces its nested handles too.
+      // Check the declaration for both a = b and a.operator=(b), even
+      // when the assignment operator is implicit.
+      if (CXXOperatorCallExpr::isAssignmentOp(callee->getOverloadedOperator())) {
+        result.changesHandle = true;
+        continue;
+      }
+      if (isa<CXXOperatorCallExpr>(call)) {
+        // An invoked lambda or functor can write a captured handle.
+        if (callee->getOverloadedOperator() == OO_Call)
+          result.changesHandle |= summaryOf(callee).changesHandle;
+        continue;
+      }
       const auto calleeName = declName(callee);
       cudalifetime::Model m = model(calleeName);
       if (m.effect.empty() && !cudalifetime::isCudaApi(callee)) {
@@ -1189,6 +1203,9 @@ public:
         }
       }
       const Effect e = effectOf(m.effect);
+      // Creation writes a new handle through the output argument.
+      if (e == Effect::StreamCreate || e == Effect::EventCreate)
+        result.changesHandle = true;
       if (e == Effect::SyncStream || e == Effect::SyncDevice || e == Effect::SyncEvent || e == Effect::EventElapsed ||
           e == Effect::Copy)
         result.synchronizes = true;

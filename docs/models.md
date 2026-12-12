@@ -137,12 +137,15 @@ A record (`event_record`), stream wait (`stream_wait_event`) or host wait
 skips an event if it sees multiple event operations or other modeled work
 in the same body. As with runtime models, the effect assumes success,
 with zero indicating success for a wrapper that returns a CUDA status.
-The generator skips ordering effects for wrappers returning `bool` and
-for bodies with pointer assignments, including assignments in visible
-helpers. A helper can replace the handle before the wait, while a summary
-would read its old value from the caller. This conservative check can also
-reject unrelated pointer writes. The checker cannot infer an arbitrary
-wrapper's failure policy or mutation through an opaque callee.
+The generator skips ordering effects for wrappers returning `bool`. It
+also skips them when it sees a pointer or aggregate assignment, an
+overloaded assignment operator, or stream or event creation in the wrapper
+or a visible helper. For example, `p->ready = p->other` replaces
+`p->ready.raw`, and `cudaStreamCreateWithFlags(&p->local, 1)` writes a
+new stream to `p->local`. A summary would read the old handle from the
+caller and credit it with a wait on the replacement. This conservative
+check can also reject unrelated writes. The checker cannot infer an
+arbitrary wrapper's failure policy or mutation through an opaque callee.
 
 A single stream or event query cannot prove completion. For queries made
 directly or through a function parameter, the generator checks the branch
