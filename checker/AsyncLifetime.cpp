@@ -191,6 +191,7 @@ REGISTER_MAP_WITH_PROGRAMSTATE(RegisteredExtents, const MemRegion *, uint64_t)
 REGISTER_MAP_WITH_PROGRAMSTATE(Sequences, Stream, unsigned)
 REGISTER_MAP_WITH_PROGRAMSTATE(StreamKinds, Stream, unsigned)
 REGISTER_MAP_WITH_PROGRAMSTATE(StreamValues, Stream, SVal)
+REGISTER_MAP_WITH_PROGRAMSTATE(ResourceStreams, const MemRegion *, SVal)
 REGISTER_MAP_WITH_PROGRAMSTATE(EventValues, uint64_t, SVal)
 REGISTER_MAP_WITH_PROGRAMSTATE(WaitBounds, Pair, unsigned)
 REGISTER_MAP_WITH_PROGRAMSTATE(HostCompleted, Stream, unsigned)
@@ -268,7 +269,7 @@ public:
 class AsyncLifetimeChecker
     : public Checker<check::PreCall, check::PostCall, eval::Call, check::Location, check::Bind,
                      check::PostStmt<CUDAKernelCallExpr>, check::EndFunction, check::PointerEscape, check::EndAnalysis,
-                     check::LiveSymbols, check::BeginFunction, check::BlockEntrance> {
+                     check::LiveSymbols, check::BeginFunction, check::BlockEntrance, check::RegionChanges> {
   // One bug type per (rule, level, memory kind, semantic ID), so reports that
   // differ only in those stay distinct, as CSA deduplicates by bug type.
   mutable std::map<std::string, std::unique_ptr<BugType>> bugTypes;
@@ -1235,7 +1236,23 @@ public:
   }
 
 public:
+  // A call that invalidates a resources object can replace its stream.
+  ProgramStateRef checkRegionChanges(ProgramStateRef s, const InvalidatedSymbols *, ArrayRef<const MemRegion *>,
+                                     ArrayRef<const MemRegion *> regions, const StackFrame *, const CallEvent *) const {
+    for (auto entry : s->get<ResourceStreams>())
+      for (const auto *r : regions)
+        if (entry.first->isSubRegionOf(r->StripCasts())) {
+          s = s->remove<ResourceStreams>(entry.first);
+          break;
+        }
+    return s;
+  }
   void checkLiveSymbols(ProgramStateRef s, SymbolReaper &reaper) const {
+    for (auto entry : s->get<ResourceStreams>()) {
+      reaper.markLive(entry.first);
+      if (auto symbol = entry.second.getAsSymbol())
+        reaper.markLive(symbol);
+    }
     for (auto entry : s->get<StreamValues>()) {
       if (auto symbol = entry.second.getAsSymbol())
         reaper.markLive(symbol);
@@ -1765,6 +1782,7 @@ public:
   bool evalCall(const CallEvent &call, CheckerContext &c) const;
   bool evalLibraryInternal(const CallEvent &call, CheckerContext &c) const;
   bool evalHandleAccessor(const CallEvent &call, CheckerContext &c) const;
+  bool evalResourceStream(const CallEvent &call, CheckerContext &c) const;
   bool evalClassifier(const CallEvent &call, CheckerContext &c, const cudalifetime::Model &m) const;
   void applyPointerAttributes(const CallEvent &call, CheckerContext &c, ProgramStateRef s) const;
   void applyCall(const CallEvent &call, CheckerContext &c, ProgramStateRef s,
@@ -2465,6 +2483,51 @@ bool AsyncLifetimeChecker::evalHandleAccessor(const CallEvent &call, CheckerCont
   return true;
 }
 
+// RAFT returns its primary stream by value through a virtual resource
+// registry. Give each resources object one raw handle on this path. Bind
+// the field in the actual return object so that a saved view, a conversion
+// and a by-value argument all carry the same handle.
+bool AsyncLifetimeChecker::evalResourceStream(const CallEvent &call, CheckerContext &c) const {
+  const auto *fd = dyn_cast_or_null<FunctionDecl>(call.getDecl());
+  if (!fd || !fd->getIdentifier())
+    return false;
+  const bool get = fd->getName() == "get_cuda_stream";
+  if ((!get && fd->getName() != "set_cuda_stream") || call.getNumArgs() != (get ? 1u : 2u) ||
+      fd->getNumParams() != call.getNumArgs() ||
+      fd->getQualifiedNameAsString() != (get ? "raft::resource::get_cuda_stream" : "raft::resource::set_cuda_stream"))
+    return false;
+  const auto argType = fd->getParamDecl(0)->getType();
+  const auto *resource = argType.getNonReferenceType()->getAsCXXRecordDecl();
+  const auto *key = base(call.getArgSVal(0));
+  const auto type = get ? call.getResultType() : fd->getParamDecl(1)->getType();
+  const auto *view = type->getAsCXXRecordDecl();
+  if (!key || !argType->isLValueReferenceType() || !resource ||
+      resource->getQualifiedNameAsString() != "raft::resources" || !view ||
+      view->getQualifiedNameAsString() != "rmm::cuda_stream_view" || !handleRecord(type))
+    return false;
+  const auto *field = *view->getDefinition()->field_begin();
+  if (!field->getType()->isPointerType())
+    return false;
+  auto s = clearReach(c.getState());
+  if (get) {
+    auto target = call.getReturnValueUnderConstruction();
+    if (!target || !target->getAsRegion())
+      return false;
+    const SVal *known = s->get<ResourceStreams>(key);
+    SVal stream = known ? *known : c.getSValBuilder().conjureSymbolVal(call, field->getType(), c.blockCount(), key);
+    s = s->set<ResourceStreams>(key, stream);
+    s = s->bindLoc(s->getLValue(field, *target), stream, c.getStackFrame());
+    s = s->BindExpr(call.getOriginExpr(), c.getStackFrame(), s->getSVal(target->getAsRegion(), type));
+  } else {
+    SVal stream = handle(s, call.getArgSVal(1), type);
+    s = stream.isUnknownOrUndef() ? s->remove<ResourceStreams>(key) : s->set<ResourceStreams>(key, stream);
+  }
+  cudalifetime::info().assumedModels.insert("primary stream per resource: " + fd->getQualifiedNameAsString());
+  ++cudalifetime::info().modeledCalls;
+  c.addTransition(s);
+  return true;
+}
+
 // Split on the sign at the query, so even a saved or copied result carries
 // the constraint. This is a device ordinal, not a CUDA success status.
 bool AsyncLifetimeChecker::evalClassifier(const CallEvent &call, CheckerContext &c,
@@ -2556,7 +2619,8 @@ bool AsyncLifetimeChecker::evalCall(const CallEvent &call, CheckerContext &c) co
   cudalifetime::info().perThread = c.getPreprocessor().isMacroDefined("CUDA_API_PER_THREAD_DEFAULT_STREAM");
   const auto m = model(name(call));
   const Effect effect = effectOf(m.effect);
-  if (effect == Effect::None && call.getOriginExpr() && (evalLibraryInternal(call, c) || evalHandleAccessor(call, c)))
+  if (effect == Effect::None && call.getOriginExpr() &&
+      (evalResourceStream(call, c) || evalLibraryInternal(call, c) || evalHandleAccessor(call, c)))
     return true;
   if (effect == Effect::None || effect == Effect::Observe || effect == Effect::ReturnsDevicePointer ||
       !call.getOriginExpr())

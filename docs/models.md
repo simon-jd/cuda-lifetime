@@ -82,6 +82,18 @@ type and constrains `attributes->device` for device memory. It leaves other
 fields unknown. Managed memory does not imply a unique copy direction here.
 A checked failure gives no new classification and a query never retires work.
 
+The built-in RAFT model treats `raft::resource::get_cuda_stream(res)` as
+a lookup of the primary stream on that resources object. It constructs a
+single-field `rmm::cuda_stream_view` with the same symbolic handle on each
+lookup along the path, skipping the virtual registry. A lookup does not
+complete work. `raft::resource::set_cuda_stream(res, view)` replaces that
+handle. The checker forgets it when it cannot decode the new view or
+when CSA invalidates the resource object. Separate resources can in
+practice share a stream, but the checker needs a known common handle to
+credit such a wait. It assumes the standard RAFT registry and no changes
+through custom factories or other threads. See
+[`resource_stream.cpp`](../tests/native/resource_stream.cpp).
+
 Every external summary is recorded as a **user assumption**, even when a file
 sets an assumption flag to false. When a wrapper body is available, CSA
 analyzes the body. The `returns_device_pointer` annotation also applies to
