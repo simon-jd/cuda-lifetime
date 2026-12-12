@@ -35,6 +35,9 @@ INVALID = {
     "empty-documentation-url": variant(lambda _, e: e["doc"].update(url="")),
     "empty-documentation-anchor": variant(lambda _, e: e["doc"].update(anchor="")),
     "noninteger-argument": variant(lambda _, e: e.update(args={"stream": "0"})),
+    "classifier-without-pointer": variant(lambda _, e: e.update(effect="classify_pointer")),
+    "nonnegative-host": variant(lambda _, e: e.update(effect="classify_pointer", args={"ptr": 0},
+                                                     constants={"host": 0})),
     "missing-required-argument": variant(lambda _, e: e.update(effect="malloc_async", args={"ptr": 0})),
 }
 

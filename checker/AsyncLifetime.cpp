@@ -30,7 +30,9 @@ using namespace clang;
 using namespace ento;
 namespace {
 using Stream = uint64_t;
-enum Memory { Unknown, Pinned, Pageable, Device, Ordered };
+// A classifier can identify the host side without telling us whether it is pinned.
+enum Memory { Unknown, Pinned, Pageable, Device, Ordered, Host };
+bool isHost(Memory k) { return k == Pinned || k == Pageable || k == Host; }
 enum Access { HostRead, HostWrite, DeviceUse };
 // The rule a report belongs to.
 enum class Rule : unsigned { CL1 = 1, CL2 = 2, CL3 = 3, CL4 = 4 };
@@ -75,6 +77,9 @@ enum class Effect {
   StreamCreate,
   EventCreate,
   AddressOnly,
+  ClassifyPointer,
+  PointerAttributes,
+  ReturnsDevicePointer,
   Observe,
   Destroy
 };
@@ -104,6 +109,9 @@ Effect effectOf(const std::string &name) {
                                                         {"stream_create", Effect::StreamCreate},
                                                         {"event_create", Effect::EventCreate},
                                                         {"address_only", Effect::AddressOnly},
+                                                        {"classify_pointer", Effect::ClassifyPointer},
+                                                        {"pointer_attributes", Effect::PointerAttributes},
+                                                        {"returns_device_pointer", Effect::ReturnsDevicePointer},
                                                         {"observe", Effect::Observe},
                                                         {"destroy", Effect::Destroy}};
   if (name.empty())
@@ -464,7 +472,7 @@ class AsyncLifetimeChecker
     auto *node = c.generateNonFatalErrorNode(s);
     if (!node)
       return;
-    const char *names[] = {"unknown", "pinned", "pageable", "device", "stream-ordered"};
+    const char *names[] = {"unknown", "pinned", "pageable", "device", "stream-ordered", "host"};
     const bool certain = !contract && (mem == Pinned || mem == Ordered);
     const cudalifetime::ReportKind kind{"CL" + std::to_string(static_cast<unsigned>(rule)),
                                         informational ? "note"
@@ -606,7 +614,10 @@ class AsyncLifetimeChecker
     } else if (n == "cudaGraphLaunch") {
       m.effect = "graph_launch";
       m.args = {{"stream", 1}};
-    } else if (n == "cudaPointerGetAttributes" || n == "cudaHostGetDevicePointer" || n == "cudaHostGetFlags")
+    } else if (n == "cudaPointerGetAttributes") {
+      m.effect = "pointer_attributes";
+      m.args = {{"attributes", 0}, {"ptr", 1}};
+    } else if (n == "cudaHostGetDevicePointer" || n == "cudaHostGetFlags")
       m.effect = "address_only";
     else if (n == "cudaMallocHost" || n == "cudaHostAlloc") {
       m.effect = "malloc_host";
@@ -1511,7 +1522,8 @@ public:
     auto s = c.getState();
     // A call CSA evaluated conservatively (no body, or not inlined) may access
     // whatever reaches it; an inlined call's accesses were checked one by one.
-    const bool conservative = model(n).effect.empty() && !c.wasInlined && !endsLifetime(call, n);
+    const auto m = model(n);
+    const bool conservative = m.effect.empty() && !c.wasInlined && !endsLifetime(call, n);
     if (conservative)
       s = opaqueCall(call, c, s);
     s = clearReach(s);
@@ -1519,6 +1531,13 @@ public:
       if (auto *region = base(call.getReturnValue()))
         s = s->set<Memories>(region, Pageable);
     s = trackContainers(call, s);
+    // Leave accessor bodies to CSA. Annotate the returned pointer, retaining
+    // its aliases and any more precise allocation facts.
+    if (m.effect == "returns_device_pointer" && call.getResultType()->isPointerType())
+      if (const auto *r = base(call.getReturnValue()); r && memory(s, r, 1) == Unknown) {
+        cudalifetime::info().assumedModels.insert(m.function);
+        s = s->set<Memories>(r, Device);
+      }
     // A body CSA declined to inline (a container method, or over an inlining
     // limit) still queues the copies its summary records.
     if (conservative)
@@ -1746,6 +1765,8 @@ public:
   bool evalCall(const CallEvent &call, CheckerContext &c) const;
   bool evalLibraryInternal(const CallEvent &call, CheckerContext &c) const;
   bool evalHandleAccessor(const CallEvent &call, CheckerContext &c) const;
+  bool evalClassifier(const CallEvent &call, CheckerContext &c, const cudalifetime::Model &m) const;
+  void applyPointerAttributes(const CallEvent &call, CheckerContext &c, ProgramStateRef s) const;
   void applyCall(const CallEvent &call, CheckerContext &c, ProgramStateRef s,
                  const cudalifetime::Model *given = nullptr) const;
   // The call applyCall is handling, for the per-effect handlers below; each
@@ -2047,10 +2068,7 @@ ProgramStateRef AsyncLifetimeChecker::applySyncCopy(const Site &site, ProgramSta
   s = enqueue(s, def, c.getSValBuilder().makeZeroVal(c.getASTContext().VoidPtrTy));
   deviceUse(c, s, src, def, "cudaMemcpy");
   deviceUse(c, s, dst, def, "cudaMemcpy");
-  auto host = [&](const MemRegion *r) {
-    const Memory k = memory(s, r);
-    return k == Pinned || k == Pageable;
-  };
+  auto host = [&](const MemRegion *r) { return isHost(memory(s, r)); };
   // With cudaMemcpyDefault and no operand known to be host memory, the copy
   // is treated as device to device; say so when an operand's kind is unknown.
   if (copyKind == DefaultCopy && !host(dst) && !host(src) && (memory(s, dst) == Unknown || memory(s, src) == Unknown))
@@ -2139,11 +2157,11 @@ ProgramStateRef AsyncLifetimeChecker::applyAsyncCopy(const Site &site, ProgramSt
     // not touch it; a host source is read (H2D or H2H), so the host must not
     // write it. An operand of unknown memory kind is left out and reported.
     const Memory dstKind = memory(s, dst, bits), srcKind = memory(s, src, bits);
-    if (dstKind == Pinned || dstKind == Pageable)
+    if (isHost(dstKind))
       s = pending(s, dst, stream, HostRead, origin, c, bits);
     else if (dstKind == Device || dstKind == Ordered)
       s = pending(s, dst, stream, DeviceUse, origin, c);
-    if (srcKind == Pinned || srcKind == Pageable)
+    if (isHost(srcKind))
       s = pending(s, src, stream, HostWrite, origin, c, bits);
     else if (srcKind == Device || srcKind == Ordered)
       s = pending(s, src, stream, DeviceUse, origin, c);
@@ -2447,13 +2465,101 @@ bool AsyncLifetimeChecker::evalHandleAccessor(const CallEvent &call, CheckerCont
   return true;
 }
 
+// Split on the sign at the query, so even a saved or copied result carries
+// the constraint. This is a device ordinal, not a CUDA success status.
+bool AsyncLifetimeChecker::evalClassifier(const CallEvent &call, CheckerContext &c,
+                                          const cudalifetime::Model &m) const {
+  auto s = c.getState();
+  QualType type = call.getResultType();
+  if (!type->isSignedIntegerType())
+    return false;
+  const SVal ptr = arg(s, call, m, "ptr");
+  const MemRegion *r = base(ptr);
+  const Memory known = memory(s, r, 1);
+  auto &b = c.getSValBuilder();
+  auto result = b.conjureSymbolVal(call, type, c.blockCount(), this);
+  auto negative =
+      b.evalBinOp(s, BO_LT, result, b.makeZeroVal(type), b.getConditionType()).castAs<DefinedOrUnknownSVal>();
+  auto emit = [&](ProgramStateRef path, SVal value, Memory k) {
+    if (!path)
+      return;
+    if (r && known == Unknown)
+      path = path->set<Memories>(r, k);
+    c.addTransition(path->BindExpr(call.getOriginExpr(), c.getStackFrame(), value));
+  };
+  if (known == Unknown || isHost(known)) {
+    if (auto host = m.constants.find("host"); host != m.constants.end())
+      emit(s, b.makeIntVal(host->second, type), Host);
+    else
+      emit(s->assume(negative, true), result, Host);
+  }
+  if (!isHost(known) && !s->isNull(ptr).isConstrainedTrue())
+    emit(s->assume(negative, false), result, Device);
+  ++cudalifetime::info().modeledCalls;
+  return true;
+}
+
+// The CUDA function returns a status. On success its *output* describes
+// the address. Only a device allocation implies a nonnegative device ID.
+void AsyncLifetimeChecker::applyPointerAttributes(const CallEvent &call, CheckerContext &c, ProgramStateRef s) const {
+  auto out = call.getArgSVal(0).getAs<Loc>();
+  const auto *arg = call.getArgExpr(0);
+  const auto *record =
+      arg && arg->getType()->isPointerType() ? arg->getType()->getPointeeType()->getAsRecordDecl() : nullptr;
+  const FieldDecl *type = nullptr, *device = nullptr;
+  if (record && record->getDefinition())
+    for (const auto *field : record->getDefinition()->fields()) {
+      if (!field->getType()->isIntegralOrEnumerationType())
+        continue;
+      if (field->getName() == "type")
+        type = field;
+      if (field->getName() == "device")
+        device = field;
+    }
+  if (out)
+    s = s->bindLoc(*out, UnknownVal(), c.getStackFrame());
+  if (!out || !type) {
+    ++cudalifetime::info().unmodeled["cudaPointerGetAttributes:unknown-output"];
+    c.addTransition(s);
+    return;
+  }
+  ++cudalifetime::info().modeledCalls;
+  const auto *r = base(call.getArgSVal(1));
+  const Memory known = memory(s, r, 1);
+  auto &b = c.getSValBuilder();
+  auto emit = [&](unsigned tag, Memory k) {
+    auto path = s->bindLoc(s->getLValue(type, *out), b.makeIntVal(tag, type->getType()), c.getStackFrame());
+    if (r && (known == Unknown || known == Host) && k != Unknown)
+      path = path->set<Memories>(r, k);
+    if (k == Device && device) {
+      auto id = b.conjureSymbolVal(call, device->getType(), c.blockCount(), device);
+      auto valid = b.evalBinOp(path, BO_GE, id, b.makeZeroVal(device->getType()), b.getConditionType());
+      path = path->assume(valid.castAs<DefinedOrUnknownSVal>(), true);
+      if (!path)
+        return;
+      path = path->bindLoc(path->getLValue(device, *out), id, c.getStackFrame());
+    }
+    c.addTransition(path);
+  };
+  // cudaMemoryType in CUDA 13.2. Managed memory has no simple host/device partition.
+  if (known == Unknown || known == Host || known == Pageable)
+    emit(0, Pageable);
+  if (known == Unknown || known == Host || known == Pinned)
+    emit(1, Pinned);
+  if (known == Unknown || known == Device || known == Ordered)
+    emit(2, Device);
+  if (known == Unknown)
+    emit(3, Unknown);
+}
+
 bool AsyncLifetimeChecker::evalCall(const CallEvent &call, CheckerContext &c) const {
   cudalifetime::info().perThread = c.getPreprocessor().isMacroDefined("CUDA_API_PER_THREAD_DEFAULT_STREAM");
   const auto m = model(name(call));
   const Effect effect = effectOf(m.effect);
   if (effect == Effect::None && call.getOriginExpr() && (evalLibraryInternal(call, c) || evalHandleAccessor(call, c)))
     return true;
-  if (effect == Effect::None || effect == Effect::Observe || !call.getOriginExpr())
+  if (effect == Effect::None || effect == Effect::Observe || effect == Effect::ReturnsDevicePointer ||
+      !call.getOriginExpr())
     return false;
   if (effect == Effect::AddressOnly) { // inspects the pointer value, not the buffer: CSA evaluates it
     if (m.assumption)
@@ -2475,6 +2581,8 @@ bool AsyncLifetimeChecker::evalCall(const CallEvent &call, CheckerContext &c) co
       }
   if (m.assumption)
     cudalifetime::info().assumedModels.insert(m.function);
+  if (effect == Effect::ClassifyPointer)
+    return evalClassifier(call, c, m);
   auto s = c.getState();
   bool impossibleSuccess = false;
   if (effect == Effect::EventElapsed)
@@ -2504,8 +2612,10 @@ bool AsyncLifetimeChecker::evalCall(const CallEvent &call, CheckerContext &c) co
     s = s->BindExpr(call.getOriginExpr(), c.getStackFrame(), builder.makeZeroVal(resultType));
   }
   const Effect e = effect;
-  if (e == Effect::MallocHost || e == Effect::MallocDevice || e == Effect::MallocAsync || e == Effect::StreamCreate ||
-      e == Effect::EventCreate || e == Effect::HostRegister)
+  if (e == Effect::PointerAttributes)
+    applyPointerAttributes(call, c, s);
+  else if (e == Effect::MallocHost || e == Effect::MallocDevice || e == Effect::MallocAsync ||
+           e == Effect::StreamCreate || e == Effect::EventCreate || e == Effect::HostRegister)
     applyAllocation(call, c, s);
   else
     applyCall(call, c, s);

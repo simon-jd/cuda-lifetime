@@ -65,6 +65,8 @@ static bool loadEntry(const llvm::json::Value &entry, std::string &error) {
                                                                         {"memset", {"ptr"}},
                                                                         {"memset_async", {"ptr", "stream"}},
                                                                         {"address_only", {}},
+                                                                        {"classify_pointer", {"ptr"}},
+                                                                        {"returns_device_pointer", {}},
                                                                         {"capture_begin", {"stream"}},
                                                                         {"capture_end", {"stream"}},
                                                                         {"graph_launch", {"stream"}}};
@@ -90,7 +92,12 @@ static bool loadEntry(const llvm::json::Value &entry, std::string &error) {
     for (const auto &constant : *constants) {
       auto value = constant.second.getAsInteger();
       const std::string key = constant.first.str();
-      if (!value || (key != "kind" && key != "size" && key != "stream")) {
+      if (key == "host" && m.effect == "classify_pointer") {
+        if (!value || *value >= 0) {
+          error = "classifier host sentinel must be a negative integer";
+          return false;
+        }
+      } else if (!value || (key != "kind" && key != "size" && key != "stream")) {
         error = "model constants must be integers for kind, size or stream";
         return false;
       }

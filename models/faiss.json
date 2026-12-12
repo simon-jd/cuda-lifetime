@@ -20,15 +20,30 @@
     {
       "function": "faiss::gpu::getDeviceForAddress",
       "aliases": [],
-      "effect": "address_only",
-      "args": {},
+      "effect": "classify_pointer",
+      "args": {"ptr": 0},
+      "constants": {"host": -1},
       "userAssumption": true,
       "assumption": true,
-      "rationale": "Calls cudaPointerGetAttributes on the pointer value and reads the returned attributes; it never dereferences the buffer.",
+      "rationale": "For non-managed memory on CUDA 13.2, DeviceUtils returns the device ordinal for cudaMemoryTypeDevice and -1 otherwise.",
       "source": "faiss/gpu/utils/DeviceUtils.cu:107",
       "doc": {
         "url": "https://github.com/facebookresearch/faiss/blob/v1.15.1/faiss/gpu/utils/DeviceUtils.cu",
         "anchor": "L107",
+        "cudaVersion": "13.2.2"
+      }
+    },
+    {
+      "function": "faiss::gpu::GpuMemoryReservation::get",
+      "aliases": [],
+      "effect": "returns_device_pointer",
+      "args": {},
+      "assumption": true,
+      "rationale": "Assume standard Device and Temporary GPU reservations, excluding Unified memory and custom allocators. Only the reservation accessor has this contract. A DeviceTensor may also wrap an arbitrary input pointer.",
+      "source": "faiss/gpu/GpuResources.h:185",
+      "doc": {
+        "url": "https://github.com/facebookresearch/faiss/blob/v1.15.1/faiss/gpu/GpuResources.h",
+        "anchor": "L185",
         "cudaVersion": "13.2.2"
       }
     }

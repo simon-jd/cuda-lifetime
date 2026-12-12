@@ -53,6 +53,8 @@ counts produce an unmodeled call rather than inventing an argument value.
 | `memset`, `memset_async` | `ptr` (and `stream` for `memset_async`) | `size`. Synchronous only for pinned host memory. |
 | `capture_begin`, `capture_end` | `stream` | `ptr` (output graph) for `capture_end`. Work queued on a capturing stream is recorded, not executed. |
 | `graph_launch` | `stream` | Queues work with unknown buffers. |
+| `classify_pointer` | `ptr` | A signed result below zero identifies host memory. A nonnegative result identifies device memory. `constants.host` can specify the exact negative sentinel. |
+| `returns_device_pointer` | None | A pointer accessor returns device storage. Annotate its result after normal evaluation, preserving known allocation and alias information. |
 | `address_only` | None | The function inspects a pointer value (for example its attributes) and never dereferences it; it is not reported as an opaque access. |
 
 Two optional fields cover wrappers whose arguments are not the operands
@@ -67,9 +69,23 @@ The loader requires `aliases`, `args`, and a `doc` object with nonempty `url` an
 required arguments, non-integer/negative indices, duplicate names, malformed
 JSON, invalid schema versions, and non-boolean assumption flags.
 
+A classifier inspects the address without accessing the buffer. It constrains
+the result for known allocations. For an unknown pointer it explores both
+kinds and records the kind on each path, so later queries and default copies
+can use it. A host result alone does not prove pinning. Such a buffer gets
+`memoryKind: "host"` and contract-level warnings. The faiss classifier uses
+`-1` as its host sentinel. Its device result can be any nonnegative ordinal.
+
+The built-in `cudaPointerGetAttributes` model uses the CUDA return status
+convention. On success it binds `attributes->type` to the CUDA 13.2 memory
+type and constrains `attributes->device` for device memory. It leaves other
+fields unknown. Managed memory does not imply a unique copy direction here.
+A checked failure gives no new classification and a query never retires work.
+
 Every external summary is recorded as a **user assumption**, even when a file
-sets an assumption flag to false. When a wrapper body is available, the checker
-lets CSA analyze that body rather than applying a summary in addition to it.
+sets an assumption flag to false. When a wrapper body is available, CSA
+analyzes the body. The `returns_device_pointer` annotation also applies to
+an inlined accessor because it describes the returned storage only.
 Models do not certify that opaque C++ stream or pointer wrappers can be decoded;
 unrecoverable values remain in coverage telemetry. The shipped faiss/RMM models
 are intentionally narrow; see [the support matrix](support-matrix.md).
