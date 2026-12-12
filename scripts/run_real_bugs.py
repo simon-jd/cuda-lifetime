@@ -308,7 +308,9 @@ def rescore(args):
 
 def relative(record, tree, label):
     text = json.dumps(record).replace("file://" + str(tree) + "/", label + "/").replace(str(tree) + "/", label + "/")
-    return json.loads(text.replace(str(ROOT) + "/", ""))
+    # Only strip a checkout prefix. A container checkout like /src is also
+    # a common directory *inside* the labelled path after tree substitution.
+    return json.loads(re.sub(r'(?<=")(?:file://)?' + re.escape(str(ROOT) + "/"), "", text))
 
 
 def main():

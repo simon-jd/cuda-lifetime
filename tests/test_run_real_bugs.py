@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from scripts.run_real_bugs import (ROOT, compiler_errors, costliest, expand, map_lines, on_lines, overlay, relative, score,
                                    text_results)
@@ -52,6 +53,15 @@ class RealBugMatchingTests(unittest.TestCase):
         self.assertEqual(relative(record, tree, "case@0123456789"),
                          {"errors": ["case@0123456789/cpp/x.cpp:3:1: error: e"], "uri": "case@0123456789/cpp/x.cpp",
                           "other": "targets/rmm/build/include/y.hpp"})
+
+    def test_nested_src_survives_a_short_checkout_prefix(self):
+        tree = Path("/trees/parent")
+        record = self.diagnostic("file:///trees/parent/lib/src/a.cu", 12,
+                                 [("/trees/parent/src/b.cu", 10)])
+        with patch("scripts.run_real_bugs.ROOT", Path("/src")):
+            result = relative(record, tree, "case@parent")
+        self.assertTrue(on_lines(result, "lib/src/a.cu", [12]))
+        self.assertTrue(on_lines(result, "src/b.cu", [10]))
 
     def test_flags_expand_placeholders(self):
         self.assertEqual(expand(["-I{tree}/include", "--cuda-path={cuda}"], {"tree": "/t", "cuda": "/c"}),

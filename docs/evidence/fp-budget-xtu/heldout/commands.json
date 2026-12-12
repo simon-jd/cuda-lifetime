@@ -1,0 +1,151 @@
+{
+  "common": [
+    "--gcc-toolchain={gcc}"
+  ],
+  "cases": {
+    "ldpc-shifts": {
+      "language": "cuda",
+      "flags": [
+        "-std=c++17",
+        "-I{tree}/lib/phy/cuda/include",
+        "-include",
+        "ldpc_linkage.cuh"
+      ],
+      "generatedHeaders": [
+        "ldpc"
+      ]
+    },
+    "jhq-topk-offset": {
+      "language": "cuda",
+      "flags": [
+        "-std=c++17",
+        "-I{tree}",
+        "-I{root}/targets/rmm/build/_deps/cccl-src/thrust",
+        "-I{root}/targets/rmm/build/_deps/cccl-src/cub",
+        "-I{root}/targets/rmm/build/_deps/cccl-src/libcudacxx/include",
+        "-isystem",
+        "{cuda}/targets/x86_64-linux/include"
+      ]
+    },
+    "logestix-conversion": {
+      "language": "c++",
+      "translationUnit": "tests/test_fast_load.cpp",
+      "flags": [
+        "-std=c++20",
+        "-I{tree}/libs/lsxcommon/src",
+        "-I{tree}/libs/lsxcommon/include",
+        "-I{catch2}/src",
+        "-I{arrow}/cpp/src",
+        "-isystem",
+        "{cuda}/targets/x86_64-linux/include/cccl",
+        "-isystem",
+        "{cuda}/targets/x86_64-linux/include"
+      ],
+      "dependencies": {
+        "catch2": {
+          "repository": "https://github.com/catchorg/Catch2",
+          "commit": "08092139210881f01a34e60c5f2fd6afa0ea4024",
+          "reason": "Catch2 v3.16.1 as selected by the project's CMakeLists.txt."
+        },
+        "arrow": {
+          "repository": "https://github.com/apache/arrow",
+          "commit": "9e5d6978e9acf372cc989aaaf94e863fe8582c90",
+          "reason": "Apache Arrow 26.0.1 as selected by the project's CMakeLists.txt."
+        }
+      },
+      "headerPatches": [
+        "catch2-user-config",
+        "arrow-config"
+      ]
+    },
+    "dgpp-prefill-views": {
+      "language": "c++",
+      "flags": [
+        "-std=c++20",
+        "-I{tree}/src",
+        "-isystem",
+        "{cuda}/targets/x86_64-linux/include/cccl",
+        "-isystem",
+        "{cuda}/targets/x86_64-linux/include"
+      ]
+    },
+    "ple-history-read": {
+      "language": "c++",
+      "flags": [
+        "-std=c++20",
+        "-I{tree}/src",
+        "-I{tree}/include",
+        "-I{tree}/third_party"
+      ]
+    },
+    "resident-weight-upcast": {
+      "language": "c++",
+      "flags": [
+        "-std=c++20",
+        "-I{tree}/src",
+        "-I{tree}/include",
+        "-I{tree}/third_party"
+      ]
+    }
+  },
+  "headerPatches": {
+    "catch2-user-config": {
+      "in": "catch2",
+      "header": "src/catch2/catch_user_config.hpp.in",
+      "includeRoot": "src",
+      "output": "catch2/catch_user_config.hpp",
+      "edits": [
+        {
+          "pattern": "^#cmakedefine (\\w+).*$",
+          "replacement": "/* #undef \\1 */"
+        },
+        {
+          "pattern": "@CATCH_CONFIG_DEFAULT_REPORTER@",
+          "replacement": "console"
+        },
+        {
+          "pattern": "@CATCH_CONFIG_CONSOLE_WIDTH@",
+          "replacement": "80"
+        }
+      ],
+      "reason": "Catch2's build generates catch2/catch_user_config.hpp from catch_user_config.hpp.in with CMake's configure_file; with no CATCH_CONFIG_* option set, every #cmakedefine becomes an #undef comment and the default reporter and console width take Catch2's defaults (console, 80). This does the same."
+    },
+    "arrow-config": {
+      "in": "arrow",
+      "includeRoot": "cpp/src",
+      "header": "cpp/src/arrow/util/config.h.cmake",
+      "output": "arrow/util/config.h",
+      "edits": [
+        {
+          "pattern": "@ARROW_VERSION_MAJOR@",
+          "replacement": "26"
+        },
+        {
+          "pattern": "@ARROW_VERSION_MINOR@",
+          "replacement": "0"
+        },
+        {
+          "pattern": "@ARROW_VERSION_PATCH@",
+          "replacement": "1"
+        },
+        {
+          "pattern": "@ARROW_VERSION@",
+          "replacement": "26.0.1"
+        },
+        {
+          "pattern": "@[A-Z_]+@",
+          "replacement": ""
+        },
+        {
+          "pattern": "^#cmakedefine (ARROW_(?:COMPUTE|CSV|CUDA|FILESYSTEM|IPC|ENABLE_THREADING|USE_NATIVE_INT128))$",
+          "replacement": "#define \\1"
+        },
+        {
+          "pattern": "^#cmakedefine (\\w+).*$",
+          "replacement": "/* #undef \\1 */"
+        }
+      ],
+      "reason": "Generate the Arrow API header for the enabled components, leaving unused build metadata blank."
+    }
+  }
+}
