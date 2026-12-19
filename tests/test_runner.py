@@ -16,7 +16,7 @@ import unittest
 from unittest.mock import patch
 
 from tool.cli import main
-from tool.runner import analyze, enrich_sarif, validate_native_coverage
+from tool.runner import analyze, decode_sarif, enrich_sarif, validate_native_coverage
 
 
 def native_fixture_sarif(source="case.cpp", level="error"):
@@ -341,6 +341,29 @@ assert json.loads((model / 'base-0.json').read_text()) == []
 
 
 class SarifEnrichmentTests(unittest.TestCase):
+    def test_decoded_reports_share_no_state_and_keep_run_local_indices(self):
+        doc = native_fixture_sarif()
+        warning = native_fixture_sarif(level="warning")["runs"][0]
+        warning["tool"]["driver"]["rules"] = [{"id": "other"}]
+        doc["runs"].append(warning)
+        text = json.dumps(doc)
+        for mode in ("legacy", "per-thread"):
+            for include in (True, False):
+                with self.subTest(mode=mode, include=include):
+                    expected = enrich_sarif(doc, mode, include)
+                    got = decode_sarif(text, mode, include)
+                    self.assertEqual(expected, got)
+                    got[0][0]["artifacts"][0]["location"]["uri"] = "changed"
+                    self.assertEqual(decode_sarif(text, mode, include), expected)
+                    self.assertEqual(json.dumps(doc), text)
+
+    def test_decoded_reports_reject_invalid_input_before_suppression(self):
+        doc = native_fixture_sarif(level="warning")
+        del doc["runs"][0]["results"][0]["properties"]["memoryKind"]
+        for text in ("{", "null", "[]", '{"version":"2.1.0","runs":[]}', json.dumps(doc)):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                decode_sarif(text, "legacy", False)
+
     def test_contract_filtering_is_explicit_and_counted(self):
         artifact = native_fixture_sarif(level="warning")
         before = copy.deepcopy(artifact)

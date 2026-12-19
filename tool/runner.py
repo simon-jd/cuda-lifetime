@@ -72,10 +72,20 @@ def write_json(path, data):
 
 
 def enrich_sarif(document, default_stream, include_contract):
+    """Enrich a caller's document while preserving its full nested structure."""
+    return _enrich_sarif(document, default_stream, include_contract, owned=False)
+
+
+def decode_sarif(text, default_stream, include_contract):
+    """Enrich a fresh JSON tree before any reference escapes to the caller."""
+    return _enrich_sarif(json.loads(text), default_stream, include_contract, owned=True)
+
+
+def _enrich_sarif(document, default_stream, include_contract, *, owned):
     """Keep run-local artifact indices and CSA codeFlows intact."""
     if not isinstance(document, dict) or document.get("version") != "2.1.0" or not isinstance(document.get("runs"), list) or not document["runs"]:
         raise ValueError("native analyzer returned invalid SARIF")
-    runs = copy.deepcopy(document["runs"])
+    runs = document["runs"] if owned else copy.deepcopy(document["runs"])
     suppressed = 0
     for run in runs:
         if not isinstance(run, dict) or not isinstance(run.get("results"), list):
@@ -365,7 +375,7 @@ def analyze(compdb, sarif, coverage_path=None, native="build/cuda-lifetime-nativ
                     peak_rss = cov.get("peakRssKiB")
                     functions = cov.get("functionsAnalyzed")
                     native_mode = cov.get("defaultStreamMode", stream)
-                    runs, suppressed = enrich_sarif(json.loads(native_sarif.read_text()), native_mode, include_contract)
+                    runs, suppressed = decode_sarif(native_sarif.read_text(), native_mode, include_contract)
                     assumptions = sorted(set(cov.get("assumptions", []) + translation_assumptions.get(file, [])))
                     for run in runs:
                         run.setdefault("properties", {})["assumptions"] = assumptions
