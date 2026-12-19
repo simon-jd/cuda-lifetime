@@ -283,6 +283,8 @@ listed in [docs/evaluation.md](docs/evaluation.md); 8 of them come from one
 faiss helper, `getDeviceForAddress`, whose result the analyzer cannot relate
 to the pointer, so it explores copy directions that cannot happen.
 
+See [CPU performance and differential SARIF replay](PERF_REPORT.md) for the report ingestion benchmark.
+
 ## Build and run
 
 LLVM/Clang 23.1.3 development libraries, CUDA 13.2, CMake and Ninja, Python 3.12.
